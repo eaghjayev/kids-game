@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, BackHandler } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { initAudio } from './src/audio';
-import { buildFree, buildLesson, buildWatering, traceStep, type GameKind, type PathNode, type Step } from './src/progress/lessons';
+import { LEVELS, buildFree, buildLesson, buildWatering, traceStep, type GameKind, type PathNode, type Station, type Step } from './src/progress/lessons';
 import { GamesScreen } from './src/screens/Games';
 import { GardenScreen } from './src/screens/Garden';
 import { HeroScreen } from './src/screens/Hero';
@@ -26,7 +26,7 @@ type Scene =
   | { place: 'tabs' }
   | { place: 'parents' }
   | { place: 'lesson'; key: number; source: Source; steps: Step[] }
-  | { place: 'reward'; key: number; source: Source; reward: Reward; before: number; unitDone: boolean }
+  | { place: 'reward'; key: number; source: Source; reward: Reward; before: number; station?: Station }
   | { place: 'basket'; node: PathNode };
 
 function stepsFor(source: Source): Step[] {
@@ -81,9 +81,9 @@ export default function App() {
     if (source.from === 'bed') return home();
     const s = getState();
     const node = source.from === 'path' ? source.node : undefined;
-    const unitDone = node?.kind === 'fest' && !levelOf(s, node);
+    const station = node?.level === LEVELS && !levelOf(s, node) ? node.station : undefined;
     const before = s.suns;
-    setScene({ place: 'reward', key: Date.now(), source, before, unitDone, reward: finishLesson({ node, mistakes, free: source.from === 'game' }) });
+    setScene({ place: 'reward', key: Date.now(), source, before, station, reward: finishLesson({ node, mistakes, free: source.from === 'game' }) });
   };
 
   const view = () => {
@@ -103,7 +103,7 @@ export default function App() {
       case 'lesson':
         return <Lesson steps={scene.steps} onQuit={home} onFinish={(m) => finish(scene.source, m)} />;
       case 'reward':
-        return <RewardScreen reward={scene.reward} sunsBefore={scene.before} unitDone={scene.unitDone} onHome={home} onAgain={scene.source.from === 'game' ? () => start(scene.source) : undefined} />;
+        return <RewardScreen reward={scene.reward} sunsBefore={scene.before} station={scene.station} onHome={home} onAgain={scene.source.from === 'game' ? () => start(scene.source) : undefined} />;
       case 'basket':
         return <BasketScreen gift={giftOf(scene.node)} onOpen={() => openBasket(scene.node)} onHome={home} />;
       case 'parents':

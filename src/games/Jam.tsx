@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { berry, JAR_BACK, JAR_FRONT, JAR_LID } from '../art/characters';
-import { buzz, note, say, sfx } from '../audio';
-import { count, NUMBER_WORDS, praise } from '../data/russian';
+import { buzz, note, sfx } from '../audio';
+import { count, praise } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, PopIn, useLater, type Mood } from '../ui/Art';
-import { Frame, type StepProps } from '../ui/Frame';
+import { Frame, useLesson, type StepProps } from '../ui/Frame';
+import { Hand } from '../ui/Hand';
 import { useScale } from '../ui/scale';
 import { BigButton, Press } from '../ui/Press';
 
@@ -22,6 +23,7 @@ export function Jam({ goal, jam: kind, onDone }: StepProps & { goal: number; jam
   const { s } = useScale();
   const later = useLater();
   const mistakes = useRef(0);
+  const { teach } = useLesson();
   const jam = JAMS[kind]!;
   const pile = Math.min(goal + 3, 12);
 
@@ -30,12 +32,11 @@ export function Jam({ goal, jam: kind, onDone }: StepProps & { goal: number; jam
   const [mood, setMood] = useState<Mood>('happy');
   const [text, setText] = useState<string | null>(null);
 
+  const next = Array.from({ length: pile }, (_, i) => i).find((i) => !inJar.includes(i));
   const art = berry(jam.color, jam.shade);
-  const cap = (t: string) => t[0]!.toUpperCase() + t.slice(1);
 
   const tell = (t: string) => {
     setText(t);
-    say(t);
   };
 
   const add = (i: number) => {
@@ -44,13 +45,11 @@ export function Jam({ goal, jam: kind, onDone }: StepProps & { goal: number; jam
     setMood('happy');
     setText(null);
     note(n - 1);
-    say(cap(NUMBER_WORDS[n]!));
   };
   const back = (i: number) => {
     setInJar(inJar.filter((x) => x !== i));
     setText(null);
     sfx('pop');
-    say(cap(NUMBER_WORDS[inJar.length - 1]!));
   };
   const close = () => {
     const n = inJar.length;
@@ -73,7 +72,7 @@ export function Jam({ goal, jam: kind, onDone }: StepProps & { goal: number; jam
   const b = 40 * u;
 
   return (
-    <Frame sky={C.pink} ground={C.wood} mood={mood} sayKey={goal} text={text ?? `Положи в банку ${count(goal, 'ягоду', 'ягоды', 'ягод')}`}>
+    <Frame sky={C.pink} ground={C.wood} mood={mood} text={text ?? `Положи в банку ${count(goal, 'ягоду', 'ягоды', 'ягод')}`}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <PopIn from={-60}>
           <View style={{ width: 200 * u, height: 230 * u }}>
@@ -89,6 +88,12 @@ export function Jam({ goal, jam: kind, onDone }: StepProps & { goal: number; jam
             <View style={{ position: 'absolute', top: 50 * u, left: 50 * u, right: 50 * u, height: 48 * u, borderRadius: 12 * u, backgroundColor: C.sun, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-2deg' }], pointerEvents: 'none' }}>
               <Text style={{ fontFamily: F.bold, fontSize: 38 * u, lineHeight: 46 * u, color: C.ink }}>{goal}</Text>
             </View>
+            {/* Сколько ягод уже внутри: растёт с каждым касанием */}
+            {inJar.length ? (
+              <PopIn key={inJar.length} style={{ position: 'absolute', right: -26 * u, top: 96 * u, width: 58 * u, height: 58 * u, borderRadius: 29 * u, backgroundColor: inJar.length === goal ? C.leaf : C.milk, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+                <Text style={{ fontFamily: F.bold, fontSize: 34 * u, lineHeight: 42 * u, color: inJar.length === goal ? C.milk : C.ink }}>{inJar.length}</Text>
+              </PopIn>
+            ) : null}
             {closed ? <PopIn from={-90 * u} style={{ position: 'absolute', top: -6 * u }}><Art xml={JAR_LID} box="0 0 200 50" width={200 * u} /></PopIn> : null}
           </View>
         </PopIn>
@@ -102,7 +107,10 @@ export function Jam({ goal, jam: kind, onDone }: StepProps & { goal: number; jam
             return (
               <View key={i} style={{ width: 54 * s, height: 54 * s, alignItems: 'center', justifyContent: 'center' }}>
                 {gone ? <View style={{ width: 16 * s, height: 8 * s, borderRadius: 8, backgroundColor: C.ink, opacity: 0.25 }} /> : (
-                  <Press label="Ягода" quiet disabled={closed} onPress={() => add(i)}><Art xml={art} width={48 * s} /></Press>
+                  <Press label="Ягода" quiet disabled={closed} onPress={() => add(i)}>
+                    <Art xml={art} width={48 * s} />
+                    {teach && inJar.length < goal && i === next ? <Hand size={46 * s} style={{ right: -14 * s, bottom: -20 * s }} /> : null}
+                  </Press>
                 )}
               </View>
             );
@@ -111,6 +119,7 @@ export function Jam({ goal, jam: kind, onDone }: StepProps & { goal: number; jam
       </View>
       <View style={{ alignItems: 'center', paddingTop: 14 * s, paddingBottom: 22 * s }}>
         <BigButton title="Закрыть банку" onPress={close} disabled={closed || inJar.length === 0} />
+        {teach && inJar.length === goal && !closed ? <Hand size={52 * s} style={{ right: '26%', bottom: 0 }} /> : null}
       </View>
     </Frame>
   );

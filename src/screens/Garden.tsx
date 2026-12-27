@@ -1,9 +1,8 @@
-import { useEffect } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SUNFLOWER } from '../art/characters';
 import { WATER } from '../art/outfits';
-import { say } from '../audio';
+
 import { DIGITS, LETTERS, type Glyph } from '../data/letters';
 import { thirsty, useStore } from '../store';
 import { C, F } from '../theme';
@@ -19,7 +18,6 @@ export function GardenScreen({ onWater, onPick }: { onWater: () => void; onPick:
   const state = useStore();
   const { planted, flowers } = state;
   const dry = thirsty(state);
-  useEffect(() => say(dry.length ? 'Некоторые грядки хотят пить. Польём?' : 'Вот мои грядки!'), []);
 
   const inner = Math.min(width, 720) - 28;
   const cols = width > 600 ? 6 : 4;

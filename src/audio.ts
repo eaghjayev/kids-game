@@ -1,6 +1,5 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
-import * as Speech from 'expo-speech';
 import { Platform } from 'react-native';
 import { getState } from './store';
 
@@ -65,32 +64,4 @@ export const note = (i: number) => sfx(NOTES[((i % 6) + 6) % 6]!);
 export function buzz(kind: 'light' | 'success' = 'light') {
   if (Platform.OS === 'web') return;
   (kind === 'light' ? Haptics.selectionAsync() : Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)).catch(() => {});
-}
-
-export function say(text: string) {
-  if (!getState().voice) return;
-  try {
-    Speech.stop();
-    Speech.speak(text, { language: 'ru-RU', rate: Platform.OS === 'ios' ? 0.9 : 0.85, pitch: 1.12, useApplicationAudioSession: true });
-  } catch {
-    // Нет голоса — на экране всё равно есть текст
-  }
-}
-
-export function hush() {
-  try {
-    Speech.stop();
-  } catch {
-    // уже тихо
-  }
-}
-
-/** Есть ли на устройстве русский голос; null — узнать не удалось */
-export async function hasRussianVoice(): Promise<boolean | null> {
-  try {
-    const voices = await Speech.getAvailableVoicesAsync();
-    return voices.length ? voices.some((v) => v.language.toLowerCase().startsWith('ru')) : null;
-  } catch {
-    return null;
-  }
 }

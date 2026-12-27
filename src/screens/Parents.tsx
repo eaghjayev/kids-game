@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { hasRussianVoice, hush, say } from '../audio';
+
 import { int, shuffle } from '../data/russian';
-import { UNITS } from '../progress/lessons';
+import { ORDER } from '../progress/lessons';
 import { resetProgress, setState, useStore } from '../store';
 import { C, F } from '../theme';
 import { Press, RoundButton } from '../ui/Press';
@@ -48,11 +48,6 @@ export function Parents({ onHome }: { onHome: () => void }) {
   const state = useStore();
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [voice, setVoice] = useState<boolean | null>(null);
-  useEffect(() => {
-    hush();
-    hasRussianVoice().then(setVoice);
-  }, []);
   // Слабые места видны только взрослым
   const weak = state.planted.filter((c) => (state.strength[c]?.s ?? 1) === 0);
   const toggle = { trackColor: { true: C.leaf, false: '#D8B9C8' }, thumbColor: C.white };
@@ -74,7 +69,8 @@ export function Parents({ onHome }: { onHome: () => void }) {
             <View style={{ gap: 10 }}>
               <T>С каких букв начать тропинку</T>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {UNITS.map((u) => <Choice key={u.index} on={state.startUnit === u.index} title={u.letters.join(' ')} onPress={() => setState({ startUnit: u.index })} />)}
+                {ORDER.map((row, i) => <Choice key={row} on={state.startUnit === i} title={[...row].join(' ')} onPress={() => setState({ startUnit: i })} />)}
+                <Choice on={state.startUnit === ORDER.length} title="Знает все буквы" onPress={() => setState({ startUnit: ORDER.length })} />
               </View>
               <T size={17}>Если ребёнок уже знает первые буквы, выберите ряд подальше. Уроки до него останутся открытыми.</T>
             </View>
@@ -85,8 +81,6 @@ export function Parents({ onHome }: { onHome: () => void }) {
               </View>
             </Row>
             <Row title="Звуки"><Switch accessibilityLabel="Звуки" value={state.sound} onValueChange={(sound) => setState({ sound })} {...toggle} /></Row>
-            <Row title="Голос ёжика"><Switch accessibilityLabel="Голос ёжика" value={state.voice} onValueChange={(v) => { setState({ voice: v }); if (v) say('Привет! Я ёжик!'); }} {...toggle} /></Row>
-            {voice === false ? <T size={17} color={C.tomatoDeep}>На устройстве нет русского голоса. Скачайте его в настройках телефона, в разделе озвучивания текста.</T> : null}
             <Row title={`Посажено букв и цифр: ${state.planted.length} из 43`}>
               {asking ? null : <Choice on={false} title="Сбросить" onPress={() => setAsking(true)} />}
             </Row>
@@ -100,7 +94,7 @@ export function Parents({ onHome }: { onHome: () => void }) {
               </View>
             ) : null}
             {weak.length ? <T size={17}>{`Стоит повторить: ${weak.join(', ')}`}</T> : null}
-            <T size={17}>Играйте по 10–15 минут и называйте звуки вслух вместе с ребёнком: «б», а не «бэ». Ёжик произносит названия букв, а звуки лучше слышны от вас.</T>
+            <T size={17}>Ёжик не разговаривает, поэтому слова и слоги лучше читать вслух вместе. Называйте звуки: «б», а не «бэ». Рука на экране показывает новые задания.</T>
           </>
         )}
       </ScrollView>

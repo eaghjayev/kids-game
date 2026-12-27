@@ -2,12 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Text, View } from 'react-native';
 import type { PictureName } from '../art/pictures';
 import { BUTTERFLY_BODY, CATERPILLAR_HEAD, WING } from '../art/characters';
-import { note, say, sfx } from '../audio';
-import { GLYPHS } from '../data/letters';
-import { praise } from '../data/russian';
+import { note, sfx } from '../audio';
 import { C, F } from '../theme';
 import { Art, ND, Pic, PopIn, useLater, type Mood } from '../ui/Art';
-import { Frame, type StepProps } from '../ui/Frame';
+import { Frame, useLesson, type StepProps } from '../ui/Frame';
+import { Hand } from '../ui/Hand';
 import { useScale } from '../ui/scale';
 import { Press } from '../ui/Press';
 
@@ -38,11 +37,12 @@ function Butterfly({ size }: { size: number }) {
 const SEGMENTS = [C.leaf, '#56C46F'];
 
 /** Вставь пропавшие буквы в слово */
-export function Caterpillar({ word, holes, leaves, onDone }: StepProps & { word: PictureName; holes: number[]; leaves: string[] }) {
+export function Caterpillar({ word, holes, leaves, guide, onDone }: StepProps & { word: PictureName; holes: number[]; leaves: string[]; guide?: boolean }) {
   const { s, width } = useScale();
   const later = useLater();
   const letters = word.toUpperCase().split('');
   const mistakes = useRef(0);
+  const { teach } = useLesson();
 
   const [filled, setFilled] = useState(0);
   const [used, setUsed] = useState<number[]>([]);
@@ -58,7 +58,6 @@ export function Caterpillar({ word, holes, leaves, onDone }: StepProps & { word:
       sfx('nope');
       setMood('think');
       setMisses((m) => m + 1);
-      say(misses ? `Нужна буква ${GLYPHS.get(letters[hole]!)!.name}` : `Это ${GLYPHS.get(letter)!.name}. Послушай ещё раз: ${word}`);
       return;
     }
     note(filled * 2 + 1);
@@ -66,12 +65,11 @@ export function Caterpillar({ word, holes, leaves, onDone }: StepProps & { word:
     setMood('happy');
     setUsed([...used, i]);
     setFilled(filled + 1);
-    if (filled + 1 < holes.length) return say(GLYPHS.get(letter)!.name);
+    if (filled + 1 < holes.length) return;
     later(() => {
       sfx('good');
       setMood('joy');
       setFly(true);
-      say(`${word}! ${praise()}`);
     }, 550);
     later(() => onDone(mistakes.current), 3000);
   };
@@ -80,12 +78,12 @@ export function Caterpillar({ word, holes, leaves, onDone }: StepProps & { word:
   const seg = Math.min(74 * s, (Math.min(width, 680) - 40) / (letters.length * 0.9 + 1.05));
 
   return (
-    <Frame sky={C.lime} ground={C.leaf} mood={mood} text="Накорми гусеницу нужной буквой" voice={`Это ${word}. Какой буквы не хватает?`} sayKey={word}>
+    <Frame sky={C.lime} ground={C.leaf} mood={mood} text={holes.length === letters.length ? 'Собери слово из букв' : holes.length > 1 ? 'Каких букв не хватает?' : 'Какой буквы не хватает?'}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <PopIn key={word}>
-          <Press label={word} quiet onPress={() => say(word)} style={{ width: 178 * s, height: 178 * s, borderRadius: 89 * s, backgroundColor: C.milk, alignItems: 'center', justifyContent: 'center' }}>
+          <View accessibilityLabel={word} style={{ width: 178 * s, height: 178 * s, borderRadius: 89 * s, backgroundColor: C.milk, alignItems: 'center', justifyContent: 'center' }}>
             <Pic name={word} size={136 * s} />
-          </Press>
+          </View>
         </PopIn>
       </View>
 
@@ -103,7 +101,7 @@ export function Caterpillar({ word, holes, leaves, onDone }: StepProps & { word:
                     {[0, 1].map((f) => <View key={f} style={{ width: seg * 0.17, height: seg * 0.24, borderRadius: seg * 0.09, backgroundColor: C.ink }} />)}
                   </View>
                   <View style={{ width: seg, height: seg, borderRadius: seg / 2, backgroundColor: open ? C.milk : SEGMENTS[i % 2], borderWidth: open ? 4 : 0, borderStyle: 'dashed', borderColor: k === filled ? C.tomato : C.leafDeep, alignItems: 'center', justifyContent: 'center' }}>
-                    {open ? null : k >= 0 ? <PopIn><Text style={{ fontFamily: F.bold, fontSize: seg * 0.6, lineHeight: seg * 0.76, color: C.sun }}>{l}</Text></PopIn> : <Text style={{ fontFamily: F.bold, fontSize: seg * 0.6, lineHeight: seg * 0.76, color: C.milk }}>{l}</Text>}
+                    {open ? (guide ? <Text style={{ fontFamily: F.bold, fontSize: seg * 0.6, lineHeight: seg * 0.76, color: C.ink, opacity: 0.24 }}>{l}</Text> : null) : k >= 0 ? <PopIn><Text style={{ fontFamily: F.bold, fontSize: seg * 0.6, lineHeight: seg * 0.76, color: C.sun }}>{l}</Text></PopIn> : <Text style={{ fontFamily: F.bold, fontSize: seg * 0.6, lineHeight: seg * 0.76, color: C.milk }}>{l}</Text>}
                   </View>
                 </View>
               );
@@ -115,11 +113,12 @@ export function Caterpillar({ word, holes, leaves, onDone }: StepProps & { word:
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12 * s, paddingBottom: 26 * s, paddingTop: 16 * s, paddingHorizontal: 12 }}>
         {leaves.map((l, i) => {
-          const hint = misses >= 2 && hole !== undefined && l === letters[hole] && !used.includes(i);
+          const hint = (misses >= 2 || teach) && hole !== undefined && i === leaves.findIndex((x, j) => x === letters[hole] && !used.includes(j));
           return (
             <Press key={i} label={`Буква ${l}`} quiet disabled={used.includes(i) || hole === undefined} onPress={() => choose(l, i)}
               style={{ width: leaf, height: leaf * 1.12, backgroundColor: hint ? C.sun : C.milk, opacity: used.includes(i) ? 0.25 : 1, borderTopLeftRadius: 60 * s, borderBottomRightRadius: 60 * s, borderTopRightRadius: 20 * s, borderBottomLeftRadius: 20 * s, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ fontFamily: F.bold, fontSize: leaf * 0.58, lineHeight: leaf * 0.72, color: C.ink }}>{l}</Text>
+              {hint ? <Hand size={leaf * 0.8} style={{ right: -leaf * 0.2, bottom: -leaf * 0.42 }} /> : null}
             </Press>
           );
         })}

@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { PictureName } from '../art/pictures';
-import { buzz, note, say, sfx } from '../audio';
-import { NUMBER_WORDS, praise } from '../data/russian';
+import { buzz, note, sfx } from '../audio';
+import { praise } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, ND, Pic, PopIn, useLater, type Mood } from '../ui/Art';
-import { Frame, type StepProps } from '../ui/Frame';
+import { Frame, useLesson, type StepProps } from '../ui/Frame';
+import { Hand } from '../ui/Hand';
 import { useScale } from '../ui/scale';
 import { Press } from '../ui/Press';
 
@@ -18,6 +19,7 @@ export function Scales({ left, start, good, onDone }: StepProps & { left: number
   const { s, width } = useScale();
   const later = useLater();
   const mistakes = useRef(0);
+  const { teach } = useLesson();
 
   const [added, setAdded] = useState(0);
   const [done, setDone] = useState(false);
@@ -39,7 +41,6 @@ export function Scales({ left, start, good, onDone }: StepProps & { left: number
       if (total > left) mistakes.current++;
       setMood(total > left ? 'think' : 'happy');
       setText(total > left ? 'Ой, перевесило! Убери лишнее' : null);
-      say(total > left ? 'Ой, перевесило! Убери лишнее' : NUMBER_WORDS[total]!);
       return;
     }
     setDone(true);
@@ -48,7 +49,6 @@ export function Scales({ left, start, good, onDone }: StepProps & { left: number
       sfx('good');
       setMood('joy');
       setText(`Поровну! ${praise()}`);
-      say(`Поровну! ${NUMBER_WORDS[start]} плюс ${NUMBER_WORDS[n]} равно ${NUMBER_WORDS[total]}`);
     }, 700);
     later(() => onDone(mistakes.current), 3700);
   };
@@ -86,7 +86,7 @@ export function Scales({ left, start, good, onDone }: StepProps & { left: number
   };
 
   return (
-    <Frame sky={C.teal} ground={C.wood} mood={mood} sayKey={left} text={text ?? 'Добавь яблок, чтобы стало поровну'}>
+    <Frame sky={C.teal} ground={C.wood} mood={mood} text={text ?? 'Добавь яблок, чтобы стало поровну'}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <View style={{ width: beam, height: 290 * s }}>
           <View style={{ position: 'absolute', left: beam / 2 - 9 * s, top: 18 * s, width: 18 * s, height: 252 * s, backgroundColor: C.woodDeep, borderRadius: 6 }} />
@@ -112,6 +112,7 @@ export function Scales({ left, start, good, onDone }: StepProps & { left: number
             <View style={{ width: 220 * s, backgroundColor: C.woodDeep, borderRadius: 16 * s, paddingVertical: 12 * s, alignItems: 'center' }}>
               <Text style={{ fontFamily: F.bold, fontSize: 26 * s, color: C.milk }}>+ яблоко</Text>
             </View>
+            {teach && !done ? <Hand size={60 * s} style={{ right: 14 * s, bottom: -14 * s }} /> : null}
           </View>
         </Press>
       </View>

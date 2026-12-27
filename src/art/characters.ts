@@ -78,8 +78,11 @@ export const HOME_SCALES =
 export const ICONS = {
   home: p('M50 14L90 50H78V84H58V60H42V84H22V50H10Z', C.milk),
   again: l('M76 34A32 32 0 1 0 82 56', C.milk, 11) + p('M84 14V44H54Z', C.milk),
-  ear: p('M14 38H32L54 18V82L32 62H14Z', C.ink) + l('M66 36C74 44 74 56 66 64M76 24C92 38 92 62 76 76', C.ink, 7),
   gear: Array.from({ length: 8 }, (_, i) => `<rect transform="rotate(${i * 45} 50 50)" x="42" y="10" width="16" height="80" rx="5" fill="${C.ink}"/>`).join('') + c(50, 50, 29, C.ink) + c(50, 50, 13, C.sun),
   next: p('M34 16L74 50L34 84Z', C.milk),
   close: l('M26 26L74 74M74 26L26 74', C.milk, 13),
 } as const;
+
+/** Указательный палец; кончик в точке (30, 8). Поле 100×110. */
+export const HAND =
+  `<path d="M22 14C22 2 40 2 40 14V44C44 38 56 40 57 48C62 43 72 46 73 54C78 50 88 54 88 63V78C88 96 76 106 58 106H50C38 106 32 100 26 90L10 66C4 56 14 48 22 56Z" fill="${C.white}" stroke="${C.ink}" stroke-width="5" stroke-linejoin="round"/>` + l('M57 50V64M73 56V66', C.ink, 4);

@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Text, View } from 'react-native';
 import { CLOUD, DROP, SPROUT, SUNFLOWER } from '../art/characters';
-import { buzz, note, say, sfx } from '../audio';
-import { GLYPHS } from '../data/letters';
-import { int, pick, praise } from '../data/russian';
+import { buzz, note, sfx } from '../audio';
+import { int, pick } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, ND, PopIn, useLater, type Mood } from '../ui/Art';
-import { Frame, type StepProps } from '../ui/Frame';
+import { Frame, useLesson, type StepProps } from '../ui/Frame';
+import { Hand } from '../ui/Hand';
 import { useScale } from '../ui/scale';
 
 const NEED = 3;
 const LANES = 4;
 
-type DropProps = { lane: number; laneWidth: number; height: number; size: number; getLetter: () => string; onHit: (letter: string) => boolean };
+type DropProps = { lane: number; laneWidth: number; height: number; size: number; hint?: string; getLetter: () => string; onHit: (letter: string) => boolean };
 
-function LetterDrop({ lane, laneWidth, height, size, getLetter, onHit }: DropProps) {
+function LetterDrop({ lane, laneWidth, height, size, hint, getLetter, onHit }: DropProps) {
   const [letter, setLetter] = useState(getLetter);
   const [turn, setTurn] = useState(0);
   const y = useRef(new Animated.Value(0)).current;
@@ -69,7 +69,8 @@ function LetterDrop({ lane, laneWidth, height, size, getLetter, onHit }: DropPro
         onResponderGrant={press}
       >
         <Art xml={DROP} box="0 0 100 120" width={size} />
-        <Text style={{ position: 'absolute', left: 0, right: 0, top: size * 0.44, textAlign: 'center', fontFamily: F.bold, fontSize: size * 0.5, lineHeight: size * 0.62, color: C.ink }}>{letter}</Text>
+        <Text style={{ position: 'absolute', left: 0, right: 0, top: size * 0.44, textAlign: 'center', fontFamily: F.bold, fontSize: size * (letter.length > 2 ? 0.32 : letter.length > 1 ? 0.4 : 0.5), lineHeight: size * 0.62, color: C.ink }}>{letter}</Text>
+        {hint === letter ? <Hand size={size * 0.7} style={{ right: -size * 0.16, bottom: -size * 0.2 }} /> : null}
       </View>
     </Animated.View>
   );
@@ -80,6 +81,7 @@ export function Rain({ char: target, others, onDone }: StepProps & { char: strin
   const { s } = useScale();
   const later = useLater();
   const mistakes = useRef(0);
+  const { teach } = useLesson();
   const [caught, setCaught] = useState(0);
   const [mood, setMood] = useState<Mood>('happy');
   const [area, setArea] = useState({ w: 0, h: 0 });
@@ -90,7 +92,6 @@ export function Rain({ char: target, others, onDone }: StepProps & { char: strin
       mistakes.current++;
       sfx('nope');
       setMood('think');
-      say(`Это ${GLYPHS.get(letter)!.name}. А нам нужна ${GLYPHS.get(target)!.name}`);
       return false;
     }
     buzz('success');
@@ -102,7 +103,6 @@ export function Rain({ char: target, others, onDone }: StepProps & { char: strin
     if (n === NEED) {
       setMood('joy');
       sfx('good');
-      say(praise());
       later(() => onDone(mistakes.current), 1700);
     }
     return true;
@@ -111,7 +111,7 @@ export function Rain({ char: target, others, onDone }: StepProps & { char: strin
   const size = Math.min((area.w / LANES) * 0.86, 96 * s);
 
   return (
-    <Frame sky={C.sky} ground={C.leaf} mood={mood} text={`Лови капли с буквой ${target}`} voice={`Лови капли с буквой ${GLYPHS.get(target)!.name}`} sayKey={target}>
+    <Frame sky={C.sky} ground={C.leaf} mood={mood} text={target.length > 1 ? `Лови слог ${target}` : `Лови букву ${target}`}>
       <View style={{ alignItems: 'center', marginTop: 10 * s, zIndex: 2, pointerEvents: 'none' }}>
         <Art xml={CLOUD} box="0 0 165 100" width={210 * s} />
         <Text style={{ position: 'absolute', top: 30 * s, fontFamily: F.bold, fontSize: 64 * s, lineHeight: 78 * s, color: C.tomatoDeep }}>{target}</Text>
@@ -119,7 +119,7 @@ export function Rain({ char: target, others, onDone }: StepProps & { char: strin
       <View style={{ flex: 1, marginTop: -26 * s }} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {area.w > 0
           ? Array.from({ length: LANES }, (_, i) => (
-              <LetterDrop key={i} lane={i} laneWidth={area.w / LANES} height={area.h} size={size} getLetter={() => (Math.random() < 0.45 ? target : pick(others))} onHit={onHit} />
+              <LetterDrop key={i} lane={i} laneWidth={area.w / LANES} height={area.h} size={size} hint={teach && caught < 2 ? target : undefined} getLetter={() => (Math.random() < 0.45 ? target : pick(others))} onHit={onHit} />
             ))
           : null}
       </View>

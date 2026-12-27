@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Text, View } from 'react-native';
 import { berry, SPROUT } from '../art/characters';
 import { PICTURES } from '../art/pictures';
-import { buzz, note, say, sfx } from '../audio';
+import { buzz, note, sfx } from '../audio';
 import { GLYPHS } from '../data/letters';
-import { NUMBER_WORDS, praise } from '../data/russian';
+import { NUMBER_WORDS } from '../data/russian';
 import { advance, isDot, type Pt } from '../data/strokes';
 import { plant } from '../store';
 import { C, F } from '../theme';
 import { Art, Pic, PopIn, useLater } from '../ui/Art';
-import { Frame, type StepProps } from '../ui/Frame';
+import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { useScale } from '../ui/scale';
 import { BigButton } from '../ui/Press';
 import { RATIO, strokesOf, Vine } from '../ui/Vine';
@@ -24,6 +24,7 @@ export function Trace({ char, faint, onDone }: StepProps & { char: string; faint
   const isDigit = !glyph.picture;
   const strokes = useMemo(() => strokesOf(char), [char]);
   const later = useLater();
+  const { teach } = useLesson();
 
   const [pos, setPos] = useState({ stroke: 0, index: 0 });
   const [grown, setGrown] = useState(false);
@@ -41,7 +42,8 @@ export function Trace({ char, faint, onDone }: StepProps & { char: string; faint
   // Если ребёнок задумался — вторая, прозрачная коровка показывает дорогу
   useEffect(() => {
     if (finished) return;
-    touched.current = Date.now();
+    // В первый раз дорогу показываем сразу
+    touched.current = Date.now() - (teach ? 2000 : 0);
     const t = setInterval(() => {
       const pts = strokes[live.current.stroke];
       if (!pts) return;
@@ -78,7 +80,6 @@ export function Trace({ char, faint, onDone }: StepProps & { char: string; faint
     later(() => {
       setGrown(true);
       sfx('rustle');
-      say(`${praise()} ${isDigit ? `Цифра ${glyph.name}` : `${glyph.name}. ${glyph.word}`}!`);
     }, 650);
   };
 
@@ -130,9 +131,7 @@ export function Trace({ char, faint, onDone }: StepProps & { char: string; faint
       sky={C.sun}
       ground={C.leaf}
       mood={grown ? 'joy' : 'happy'}
-      sayKey={char}
       text={grown ? 'Выросло!' : isDigit ? `Проведи жука по цифре ${char}` : `Проведи жука по букве ${char}`}
-      voice={grown ? `${glyph.name}. ${glyph.word}` : isDigit ? `Проведи жука по цифре ${glyph.name}` : `Проведи жука по букве ${glyph.name}`}
     >
       <View style={{ flex: 1, margin: 16 * s, marginBottom: 12 * s, backgroundColor: C.soil, borderRadius: 40 * s, padding: 10 * s }}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>

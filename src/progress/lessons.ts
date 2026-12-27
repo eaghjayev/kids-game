@@ -1,70 +1,93 @@
 import type { PictureName } from '../art/pictures.ts';
-import { DIGITS, GLYPHS, LETTERS } from '../data/letters.ts';
+import { DIGITS, LETTERS } from '../data/letters.ts';
 import { int, pick, shuffle } from '../data/russian.ts';
+import { PLACES, WORDS, wordsWith, type Place, type Word } from '../data/words.ts';
 
+/*
+ * guide — в слове есть ещё не изученные буквы: на пустых местах виден бледный образец,
+ * и ребёнок подбирает по форме, а не угадывает.
+ */
 /** Одно задание. Урок — это несколько разных заданий подряд. */
 export type Step =
   | { kind: 'trace'; char: string; faint?: boolean }
+  /** target — буква или слог */
   | { kind: 'rain'; char: string; others: string[] }
-  | { kind: 'first'; char: string; options: string[] }
+  | { kind: 'first'; char: string; word: PictureName; options: string[] }
+  | { kind: 'find'; char: string; word: PictureName }
   | { kind: 'pairs'; chars: string[] }
-  | { kind: 'word'; word: PictureName; holes: number[]; leaves: string[] }
+  | { kind: 'word'; word: PictureName; holes: number[]; leaves: string[]; guide?: boolean }
+  | { kind: 'blend'; a: string; b: string }
+  | { kind: 'syllables'; word: PictureName; tiles: string[]; guide?: boolean }
+  | { kind: 'read'; text: string; answer: PictureName[]; options: PictureName[][] }
   | { kind: 'jam'; goal: number; jam: number }
   | { kind: 'scales'; left: number; start: number; good: number }
-  | { kind: 'crow'; plus: boolean; a: number; b: number; options: number[] };
+  | { kind: 'crow'; plus: boolean; a: number; b: number; options: number[] }
+  | { kind: 'row'; numbers: number[]; hole: number; options: number[] };
 
-export type LessonKind = 'letter' | 'math' | 'basket' | 'words' | 'fest';
-export type PathNode = { id: string; unit: number; kind: LessonKind; label: string; char?: string };
-export type Unit = { index: number; letters: string[]; digit?: string; nodes: PathNode[] };
+/** letter — станция с буквой, остальные — станции бесконечной части */
+export type Topic = 'letter' | 'syllables' | 'words' | 'math' | 'phrases';
+export type Station = { id: string; unit: number; topic: Topic; label: string; char?: string; digit?: string };
+export type PathNode = { id: string; unit: number; pos: number; kind: 'lesson' | 'basket'; level: number; station: Station };
+export type Unit = { index: number; stations: Station[]; nodes: PathNode[] };
 
 /** Порядок букв близок к букварю: сначала гласные и звуки, которые легко тянуть, трудные знаки в конце. */
-const ORDER = ['АУО', 'МСХ', 'РШЫ', 'ЛНК', 'ТИП', 'ЗЙГ', 'ВДБ', 'ЖЕЬ', 'ЯЮЁ', 'ЧЭЦ', 'ФЩЪ'];
+export const ORDER = ['АУО', 'МСХ', 'РШЫ', 'ЛНК', 'ТИП', 'ЗЙГ', 'ВДБ', 'ЖЕЬ', 'ЯЮЁ', 'ЧЭЦ', 'ФЩЪ'];
+export const LETTER_UNITS = ORDER.length;
+/** Пять ступенек от буквы до буквы */
+export const LEVELS = 5;
+export const STATIONS = 3;
+/** Уроков в гряде: три станции по пять ступенек и корзинка */
+export const UNIT_NODES = STATIONS * LEVELS + 1;
 
-type MathPlan = { max: number; kinds: ('jam' | 'scales' | 'plus' | 'minus')[] };
+const DIGIT_ORDER = '1234567890';
+const TOPICS: Topic[] = ['syllables', 'words', 'math', 'phrases'];
+
+type MathKind = 'jam' | 'scales' | 'plus' | 'minus' | 'row';
+type MathPlan = { max: number; kinds: MathKind[] };
 /** Счёт усложняется от гряды к гряде: сначала считаем предметы, потом складываем и вычитаем. */
 const MATH: MathPlan[] = [
   { max: 3, kinds: ['jam'] },
-  { max: 5, kinds: ['jam'] },
+  { max: 5, kinds: ['jam', 'row'] },
   { max: 5, kinds: ['jam', 'scales'] },
   { max: 5, kinds: ['scales', 'plus'] },
-  { max: 5, kinds: ['plus', 'minus'] },
-  { max: 7, kinds: ['jam', 'scales'] },
+  { max: 5, kinds: ['plus', 'minus', 'row'] },
+  { max: 7, kinds: ['jam', 'scales', 'row'] },
   { max: 7, kinds: ['plus', 'minus'] },
-  { max: 8, kinds: ['jam', 'scales', 'plus'] },
+  { max: 8, kinds: ['jam', 'scales', 'plus', 'row'] },
   { max: 9, kinds: ['scales', 'plus', 'minus'] },
-  { max: 10, kinds: ['jam', 'plus', 'minus'] },
-  { max: 10, kinds: ['scales', 'plus', 'minus'] },
+  { max: 10, kinds: ['jam', 'plus', 'minus', 'row'] },
+  { max: 10, kinds: ['scales', 'plus', 'minus', 'row'] },
 ];
-const DIGIT_ORDER = '1234567890';
+const ENDLESS_MATH: MathPlan = { max: 10, kinds: ['row', 'plus', 'scales', 'row', 'minus', 'jam'] };
 
-export const UNITS: Unit[] = ORDER.map((row, index) => {
-  const letters = row.split('');
-  const digit = DIGIT_ORDER[index];
-  const node = (n: number, kind: LessonKind, label: string, char?: string): PathNode => ({ id: `${index + 1}-${n}`, unit: index, kind, label, char });
-  return {
-    index,
-    letters,
-    digit,
-    nodes: [
-      node(1, 'letter', letters[0]!, letters[0]),
-      node(2, 'letter', letters[1]!, letters[1]),
-      node(3, 'math', digit ?? '10', digit),
-      node(4, 'basket', ''),
-      node(5, 'letter', letters[2]!, letters[2]),
-      node(6, 'words', 'Аб'),
-      node(7, 'fest', ''),
-    ],
-  };
-});
-export const NODES = UNITS.flatMap((u) => u.nodes);
+const cache = new Map<number, Unit>();
+/** Гряда с любым номером. После азбуки гряды не кончаются: слоги, слова, счёт и чтение, каждый раз труднее. */
+export function unitAt(index: number): Unit {
+  const old = cache.get(index);
+  if (old) return old;
+  const stations: Station[] = Array.from({ length: STATIONS }, (_, i) => {
+    if (index < LETTER_UNITS) {
+      const char = ORDER[index]![i]!;
+      return { id: char, unit: index, topic: 'letter', label: char, char, digit: DIGIT_ORDER[index * STATIONS + i] };
+    }
+    const n = (index - LETTER_UNITS) * STATIONS + i;
+    const topic = TOPICS[n % TOPICS.length]!;
+    return { id: `e${n}-`, unit: index, topic, label: { syllables: 'МА', words: 'Аб', math: '12', phrases: 'и', letter: '' }[topic] };
+  });
+  const nodes: PathNode[] = stations.flatMap((station, i) =>
+    Array.from({ length: LEVELS }, (_, k) => ({ id: `${station.id}${k + 1}`, unit: index, pos: i * LEVELS + k, kind: 'lesson' as const, level: k + 1, station })),
+  );
+  nodes.push({ id: `B${index}`, unit: index, pos: UNIT_NODES - 1, kind: 'basket', level: 0, station: stations[STATIONS - 1]! });
+  const unit = { index, stations, nodes };
+  cache.set(index, unit);
+  return unit;
+}
+export const orderOf = (n: PathNode) => n.unit * UNIT_NODES + n.pos;
 
-/** Буквы, которые внутри слова, а не в начале */
-const INNER = 'ЫЬЪ';
-const SHORT = LETTERS.map((l) => l.picture!).filter((w) => w.length >= 3 && w.length <= 5);
+const VOWELS = 'АУОЫИЕЁЯЮЭ';
 const ALL = LETTERS.map((l) => l.char);
 /** Похожие буквы — для повторных, более трудных уроков */
 const SIMILAR = ['ШЩЦ', 'ИЙН', 'ЕЁЭ', 'ЬЪЫБВ', 'ОСЮ', 'РФЯ', 'ЗЭВ', 'ГТП', 'ЛДА', 'КЖХ', 'УЧ'];
-
 const uniq = <T,>(a: T[]) => [...new Set(a)];
 
 /** Неверные варианты: сначала из знакомых букв, потом из любых */
@@ -74,35 +97,166 @@ function decoys(char: string, known: string[], n: number, hard: number, ban: str
   return uniq([...shuffle(similar.filter(ok)), ...shuffle(known.filter((c) => ALL.includes(c) && ok(c))), ...shuffle(ALL.filter(ok))]).slice(0, n);
 }
 
+/** Самые посильные слова: чем меньше незнакомых букв, тем раньше. Уже показанные в уроке — в конец. */
+function rank(words: Word[], known: string[], used: string[] = []): Word[] {
+  const cost = (w: Word) => [...w.upper].filter((c) => !known.includes(c)).length + (used.includes(w.text) ? 50 : 0);
+  return shuffle(words).sort((a, b) => cost(a) - cost(b));
+}
+/** Одно из трёх самых посильных, чтобы уроки не повторялись */
+const easy = (words: Word[], known: string[], used: string[], width = 3): Word | undefined => {
+  const list = rank(words, known, used);
+  const fresh = list.filter((w) => !used.includes(w.text));
+  const w = pick((fresh.length ? fresh : list).slice(0, width));
+  if (w) used.push(w.text);
+  return w;
+};
+
 export const traceStep = (char: string, hard = 0): Step => ({ kind: 'trace', char, faint: hard > 1 });
 export const rainStep = (char: string, known: string[], hard = 0): Step => ({ kind: 'rain', char, others: decoys(char, known, 4, hard) });
 
-export function wordStep(known: string[], hard = 0, must?: string, avoid: string[] = []): Step {
-  const knows = (c: string) => (must ? c === must || known.includes(c) : known.includes(c));
-  const fits = SHORT.filter((w) => [...w.toUpperCase()].some((c) => (must ? c === must : knows(c))));
-  const fresh = fits.filter((w) => !avoid.includes(w));
-  const word = pick(fresh.length ? fresh : fits.length ? fits : SHORT);
-  const letters = [...word.toUpperCase()];
-  const can = letters.map((_, i) => i).filter((i) => knows(letters[i]!));
-  const main = must ? letters.indexOf(must) : -1;
-  const rest = shuffle(can.filter((i) => i !== main));
-  const holes = [...(main >= 0 ? [main] : []), ...rest].slice(0, Math.min(1 + hard, letters.length - 1)).sort((a, b) => a - b);
-  if (!holes.length) holes.push(0);
-  const need = holes.map((i) => letters[i]!);
-  return { kind: 'word', word, holes, leaves: shuffle([...need, ...decoys(need[0]!, known, Math.max(2, 4 - need.length), hard, letters)]) };
+export function findStep(char: string, place: Place, used: string[]): Step | null {
+  const list = wordsWith(char, place).filter((w) => w.upper.length > 1);
+  const fresh = list.filter((w) => !used.includes(w.text));
+  const w = pick(fresh.length ? fresh : list);
+  if (!w) return null;
+  used.push(w.text);
+  return { kind: 'find', char, word: w.text };
 }
 
-export function firstStep(char: string, known: string[], hard = 0): Step {
-  if (INNER.includes(char)) return wordStep(known, 0, char);
-  return { kind: 'first', char, options: shuffle([char, ...decoys(char, known, hard ? 3 : 2, hard)]) };
+export function firstStep(char: string, known: string[], hard = 0, used: string[] = []): Step | null {
+  const list = wordsWith(char, 'start').filter((w) => w.upper.length <= 8);
+  const fresh = list.filter((w) => !used.includes(w.text));
+  const w = pick(fresh.length ? fresh : list);
+  if (!w) return null;
+  used.push(w.text);
+  return { kind: 'first', char, word: w.text, options: shuffle([char, ...decoys(char, known, hard ? 3 : 2, hard)]) };
+}
+
+/** Слово с пропусками. n — сколько букв пропало; если столько же, сколько в слове, ребёнок собирает его целиком. */
+function holesStep(w: Word, main: number[], n: number, known: string[], hard = 0): Step {
+  const letters = [...w.upper];
+  const rest = letters.map((_, i) => i).filter((i) => !main.includes(i));
+  // Лишние пропуски — сначала там, где буквы знакомы
+  const more = [...shuffle(rest.filter((i) => known.includes(letters[i]!))), ...shuffle(rest.filter((i) => !known.includes(letters[i]!)))];
+  const holes = [...main, ...more].slice(0, Math.max(1, Math.min(n, letters.length))).sort((a, b) => a - b);
+  const need = holes.map((i) => letters[i]!);
+  const guide = need.length > 1 && need.some((c) => !known.includes(c));
+  return { kind: 'word', word: w.text, holes, guide, leaves: shuffle([...need, ...decoys(need[0]!, known, Math.max(need.length > 4 ? 0 : 1, 4 - need.length), hard, letters)]) };
+}
+
+/** Буква пропала в начале, в середине или в конце слова */
+export function placeStep(char: string, place: Place, known: string[], hard: number, used: string[]): Step | null {
+  const w = easy(wordsWith(char, place).filter((x) => x.upper.length >= 2 && x.upper.length <= 7), known, used, 5);
+  if (!w) return null;
+  const last = w.upper.length - 1;
+  const at = place === 'start' ? 0 : place === 'end' ? last : w.upper.indexOf(char, 1);
+  return holesStep(w, [at], 1 + hard, known, hard);
+}
+
+/** Собери слово целиком из букв */
+export function orderStep(known: string[], used: string[], char?: string, max = 5): Step {
+  const list = WORDS.filter((w) => w.upper.length >= 2 && w.upper.length <= max && (!char || w.upper.includes(char)));
+  const w = easy(list.length ? list : WORDS.filter((x) => x.upper.length <= 4), known, used)!;
+  return holesStep(w, [], w.upper.length, known);
+}
+
+/** Сочетания, которых в русском нет или которые звучат иначе, чем пишутся */
+const BAD = new Set(['ЖЫ', 'ШЫ', 'ЧЯ', 'ЩЯ', 'ЧЮ', 'ЩЮ', 'ЦЯ', 'ЦЮ', 'ЦЁ', 'ЖЯ', 'ЖЮ', 'ШЯ', 'ШЮ', 'ЧЫ', 'ЩЫ', 'КЫ', 'ГЫ', 'ХЫ', 'ГЯ', 'ГЮ', 'КЯ', 'КЮ', 'ХЯ', 'ХЮ', 'ХЁ', 'ГЁ', 'ФЫ', 'ХУ', 'ЩЁ', 'ЦЕ', 'ЦИ', 'УЙ']);
+const CONSONANTS = 'МСХРШЛНКТПЗГВДБЖЧЦФЩ';
+
+/** Все слоги из знакомых букв; must — буква, которая обязана участвовать */
+export function syllablesOf(known: string[], must?: string): string[] {
+  const vowels = known.filter((c) => VOWELS.includes(c) && c !== 'Э');
+  const cons = known.filter((c) => CONSONANTS.includes(c));
+  const out: string[] = [];
+  for (const c of cons) for (const v of vowels) out.push(c + v);
+  for (const v of vowels.filter((x) => 'АОУИЕ'.includes(x))) {
+    for (const c of cons) if (!'ЩЦФЖ'.includes(c)) out.push(v + c);
+    if (known.includes('Й') && v !== 'И') out.push(`${v}Й`);
+  }
+  if (known.includes('Ь')) for (const v of vowels.filter((x) => 'АОУЕ'.includes(x))) for (const c of cons.filter((x) => 'ЛНСТРЗ'.includes(x))) out.push(`${v}${c}Ь`);
+  if (known.includes('Э')) for (const c of cons.filter((x) => 'ХТМНЛ'.includes(x))) out.push(`Э${c}`);
+  if (known.includes('А') && known.includes('У')) out.push('АУ', 'УА');
+  return out.filter((x) => !BAD.has(x) && (!must || x.includes(must)));
+}
+
+function blendStep(syl: string): Step {
+  return { kind: 'blend', a: syl[0]!, b: syl.slice(1) };
+}
+function sylRain(syl: string, pool: string[]): Step | null {
+  const near = pool.filter((x) => x !== syl);
+  // Перевёртыш (АМ и МА) — самый полезный неверный вариант
+  const flip = [...syl].reverse().join('');
+  const others = uniq([...(near.includes(flip) ? [flip] : []), ...shuffle(near)]).slice(0, 4);
+  return others.length >= 2 ? { kind: 'rain', char: syl, others } : null;
+}
+/** Собери слово из слогов */
+export function syllablesStep(known: string[], used: string[], char?: string, parts = 2): Step | null {
+  const fit = WORDS.filter((w) => w.syllables.length >= 2 && w.syllables.length <= Math.max(parts, 2) && (!char || w.upper.includes(char)));
+  const hard = fit.filter((w) => w.syllables.length === parts);
+  const w = easy(hard.length > 2 && parts > 2 ? hard : fit, known, used);
+  if (!w) return null;
+  const extra = shuffle(uniq(WORDS.flatMap((x) => (x.syllables.length > 1 ? x.syllables : [])))).filter((x) => !w.syllables.includes(x) && x.length <= 4);
+  return { kind: 'syllables', word: w.text, guide: [...w.upper].some((c) => !known.includes(c)), tiles: shuffle([...w.syllables, ...extra.slice(0, w.syllables.length > 3 ? 1 : 2)]) };
+}
+
+/** Прочитай слово и найди картинку */
+export function readStep(known: string[], used: string[], char?: string, max = 5): Step {
+  const list = WORDS.filter((w) => w.upper.length <= max && (!char || w.upper.includes(char)));
+  const w = easy(list.length ? list : WORDS.filter((x) => x.upper.length <= 4), known, used)!;
+  return readWord(w);
+}
+
+function readWord(w: Word): Step {
+  // Картинка на ту же букву не даёт угадать по первой букве
+  const same = shuffle(WORDS.filter((x) => x !== w && x.upper[0] === w.upper[0]));
+  const rest = shuffle(WORDS.filter((x) => x !== w && x.upper[0] !== w.upper[0]));
+  return { kind: 'read', text: w.upper, answer: [w.text], options: shuffle([[w.text], ...[...same.slice(0, 1), ...rest].slice(0, 2).map((x) => [x.text])]) };
+}
+
+/** Читать даём, только если незнакомых букв не больше одной */
+function readIfKnown(known: string[], used: string[], char: string, max: number): Step | null {
+  const ok = WORDS.filter((w) => w.upper.length >= 2 && w.upper.length <= max && w.upper.includes(char) && [...new Set(w.upper)].filter((c) => !known.includes(c)).length <= 1);
+  const fresh = ok.filter((w) => !used.includes(w.text));
+  const w = pick(fresh);
+  // Одно и то же слово дважды за урок не читаем
+  if (!w) return null;
+  used.push(w.text);
+  return readWord(w);
+}
+
+/** Прочитай «ДОМ И ЛУК» и найди карточку, где есть и то и другое */
+export function phraseStep(size: number, max: number): Step {
+  const bank = shuffle(WORDS.filter((w) => w.upper.length <= max && w.text !== 'съел'));
+  const [a, b, c, d, e] = bank as [Word, Word, Word, Word, Word];
+  const answer = size > 2 ? [a, b, c] : [a, b];
+  const wrong1 = size > 2 ? [a, b, d] : [a, d];
+  const wrong2 = size > 2 ? [a, e, c] : [e, b];
+  const text = `${answer.slice(0, -1).map((w) => w.upper).join(', ')} И ${answer[answer.length - 1]!.upper}`;
+  const names = (l: Word[]) => l.map((w) => w.text);
+  return { kind: 'read', text, answer: names(answer), options: shuffle([names(answer), names(wrong1), names(wrong2)]) };
 }
 
 export function pairsStep(pool: string[]): Step | null {
-  const chars = uniq(pool).filter((c) => ALL.includes(c) && !INNER.includes(c));
+  const chars = uniq(pool).filter((c) => ALL.includes(c) && !'ЫЬЪ'.includes(c));
   return chars.length >= 3 ? { kind: 'pairs', chars: chars.slice(0, 3) } : null;
 }
 
-export function mathStep(kind: MathPlan['kinds'][number], max: number): Step {
+/** Числовой ряд. tier растёт без конца: до 10, до 20, до 50, до 100, потом шагаем через два, пять и десять */
+export function rowStep(max: number, tier = 0): Step {
+  const top = [max, 20, 50, 100, 100][Math.min(tier, 4)]!;
+  const step = tier < 2 ? 1 : pick(tier < 4 ? [1, 2, 10] : [2, 3, 5, 10]);
+  const len = top < 4 ? 3 : 4;
+  const start = int(step === 10 ? 1 : 1, Math.max(1, Math.floor((top - step * (len - 1)) / (step === 10 ? 10 : 1)))) * (step === 10 ? 10 : 1);
+  const numbers = Array.from({ length: len }, (_, i) => start + i * step);
+  const hole = tier ? int(0, len - 1) : int(1, len - 1);
+  const answer = numbers[hole]!;
+  const near = shuffle(uniq([start - step, start - 1, numbers[len - 1]! + 1, numbers[len - 1]! + 2, numbers[len - 1]! + step, answer - 1, answer + 1]).filter((n) => n > 0 && !numbers.includes(n)));
+  return { kind: 'row', numbers, hole, options: [answer, ...near.slice(0, 2)].sort((a, b) => a - b) };
+}
+
+export function mathStep(kind: MathKind, max: number, tier = 0): Step {
+  if (kind === 'row') return rowStep(max, tier);
   if (kind === 'jam') return { kind: 'jam', goal: int(max > 5 ? 3 : 1, max), jam: int(0, 4) };
   if (kind === 'scales') {
     const left = int(2, max);
@@ -117,82 +271,109 @@ export function mathStep(kind: MathPlan['kinds'][number], max: number): Step {
   return { kind: 'crow', plus, a, b, options: [answer, ...near].sort((x, y) => x - y) };
 }
 
-function mathSteps(unit: number, n: number, hard = 0): Step[] {
-  const plan = MATH[unit]!;
+function mathSteps(plan: MathPlan, n: number, hard = 0, tier = 0): Step[] {
   const max = Math.min(10, plan.max + hard * 2);
-  return Array.from({ length: n }, (_, i) => mathStep(plan.kinds[i % plan.kinds.length]!, max));
+  const from = int(0, plan.kinds.length - 1);
+  return Array.from({ length: n }, (_, i) => mathStep(plan.kinds[(from + i) % plan.kinds.length]!, max, tier));
 }
+
+const real = (steps: (Step | null)[]) => steps.filter((s): s is Step => s !== null);
+const MIN = 6;
 
 /**
  * Собирает урок. known — уже знакомые буквы, weak — те, что пора повторить (самые слабые впереди),
  * hard — который раз ребёнок проходит этот урок (0, 1, 2).
  */
 export function buildLesson(node: PathNode, known: string[], weak: string[], hard = 0): Step[] {
-  const unit = UNITS[node.unit]!;
-  const seen = known.filter((c) => ALL.includes(c));
-  const old = uniq([...weak.filter((c) => ALL.includes(c)), ...shuffle(seen)]);
+  if (node.station.topic !== 'letter') return buildEndless(node, hard);
+  const char = node.station.char!;
+  const plan = MATH[node.unit]!;
+  const seen = uniq([...known.filter((c) => ALL.includes(c)), char]);
+  const old = uniq([...weak.filter((c) => ALL.includes(c)), ...shuffle(seen)]).filter((c) => c !== char);
+  const used: string[] = [];
+  const review = () => (old.length ? (firstStep(old[used.length % old.length]!, seen, hard, used) ?? rainStep(old[0]!, seen, hard)) : null);
+  const sounds = shuffle(syllablesOf(seen, char));
+  const anySound = sounds.length ? sounds : shuffle(syllablesOf(seen));
+  const place = (p: Place) => placeStep(char, p, seen, hard, used);
+  const find = (p: Place) => findStep(char, p, used);
+  // Не каждая буква бывает в начале, в середине и в конце: берём то, что есть
+  const spots = PLACES.filter((p) => wordsWith(char, p).length);
+  let steps: Step[];
 
-  if (node.kind === 'letter') {
-    const char = node.char!;
-    const with_ = uniq([char, ...seen]);
-    const review = old.find((c) => c !== char);
-    return [
-      traceStep(char, hard),
-      firstStep(char, seen, hard),
-      ...mathSteps(node.unit, 1, hard),
-      rainStep(char, seen, hard),
-      review ? firstStep(review, seen, hard) : traceStep(char, hard),
-      pairsStep([char, ...old]) ?? wordStep(with_, hard, char),
-    ];
+  if (node.level === 1) {
+    // Знакомимся: пишем букву, ловим её, находим в словах
+    steps = real([traceStep(char, hard), find(spots[0]!), rainStep(char, seen, hard), firstStep(char, seen, hard, used) ?? place(spots[0]!), ...mathSteps(plan, 1, hard), traceStep(char, hard), review()]);
+  } else if (node.level === 2) {
+    // Буква в начале, в середине и в конце слова
+    steps = real(spots.flatMap((p) => [find(p), place(p)]));
+    while (steps.length < MIN) steps.push(...real([find(pick(spots)), place(pick(spots))]));
+    steps = steps.slice(0, 7);
+  } else if (node.level === 3) {
+    // Слоги: сливаем буквы, ловим слог, собираем слово из слогов
+    const [a, b, c] = [0, 1, 2].map((i) => anySound[i % Math.max(1, anySound.length)]);
+    steps = a
+      ? real([blendStep(a), blendStep(b!), sylRain(a, uniq([...anySound, ...syllablesOf(seen)])), syllablesStep(seen, used, char), blendStep(c!), sylRain(b!, uniq([...anySound, ...syllablesOf(seen)])), syllablesStep(seen, used, char)])
+      : real([find('middle'), syllablesStep(seen, used, char), rainStep(char, seen, hard), syllablesStep(seen, used, char), place('middle'), syllablesStep(seen, used, char)]);
+  } else if (node.level === 4) {
+    // Целые слова: читаем и собираем
+    const long = node.unit < 3 ? 4 : 5 + Math.min(1, hard);
+    steps = real([readIfKnown(seen, used, char, long) ?? find(pick(spots)), orderStep(seen, used, char, long), syllablesStep(seen, used, char, node.unit < 4 ? 2 : 3), readIfKnown(seen, used, char, 6) ?? place(pick(spots)), place(pick(spots)), orderStep(seen, used, char, long)]);
+  } else {
+    // Проверка: счёт и всё, что выросло
+    const digit = node.station.digit;
+    steps = real([digit ? traceStep(digit, hard) : null, ...mathSteps(plan, digit ? 2 : 3, hard), pairsStep([char, ...old]), a1(anySound), readIfKnown(seen, used, char, 5) ?? find(pick(spots)), review()]);
   }
-  if (node.kind === 'math') {
-    const steps = mathSteps(node.unit, 5, hard);
-    return node.char ? [traceStep(node.char, hard), ...steps] : [steps[0]!, ...steps];
+  while (steps.length < MIN) steps.push(...real([place(pick(spots)), ...mathSteps(plan, 1, hard)]));
+  return steps.slice(0, 8);
+}
+const a1 = (list: string[]) => (list[0] ? blendStep(list[0]) : null);
+
+/** Бесконечная часть: темы чередуются, а сложность растёт с каждой новой грядой и ступенькой */
+function buildEndless(node: PathNode, hard: number): Step[] {
+  const tier = node.unit - LETTER_UNITS + hard;
+  const level = node.level;
+  const used: string[] = [];
+  const size = Math.min(8, 4 + Math.floor((tier + level) / 3));
+  const parts = Math.min(4, 2 + Math.floor((tier + level) / 4));
+  const read = () => readStep(ALL, used, undefined, size);
+  const order = () => orderStep(ALL, used, undefined, Math.min(6, size));
+  const syl = () => syllablesStep(ALL, used, undefined, parts);
+  const phrase = () => phraseStep(tier + level > 5 ? 3 : 2, size);
+  const [m1, m2, m3, m4, m5] = mathSteps(ENDLESS_MATH, 5, 0, Math.floor((tier * LEVELS + level) / 4) + 1);
+  const pool = shuffle(syllablesOf(ALL));
+  const gaps = () => holesStep(easy(WORDS.filter((w) => w.upper.length >= 3 && w.upper.length <= 7), ALL, used, 20)!, [], Math.min(4, 2 + Math.floor(tier / 2)), ALL, 1);
+  const rare = pick(shuffle(ALL));
+  switch (node.station.topic) {
+    case 'syllables': return real([blendStep(pool[0]!), sylRain(pool[1]!, pool), syl(), m1!, syl(), sylRain(pool[2]!, pool), syl()]);
+    case 'words': return real([read(), order(), gaps(), m1!, order(), read(), gaps()]);
+    case 'math': return real([m1!, m2!, m3!, read(), m4!, m5!, rowStep(10, Math.floor((tier * LEVELS + level) / 4) + 1)]);
+    default: return real([phrase(), order(), phrase(), m1!, rainStep(rare, ALL, 1), phrase(), syl()]);
   }
-  if (node.kind === 'words') {
-    const used: string[] = [];
-    const words = [0, 1, 2].map((i) => {
-      const s = wordStep(seen, hard + (i === 2 && node.unit > 1 ? 1 : 0), undefined, used);
-      if (s.kind === 'word') used.push(s.word);
-      return s;
-    });
-    const pairs = pairsStep([...shuffle(unit.letters), ...old]);
-    const math = mathSteps(node.unit, 1, hard);
-    return [words[0]!, ...(pairs ? [pairs] : []), words[1]!, ...math, words[2]!, ...(old[0] ? [rainStep(old[0], seen, hard)] : [])];
-  }
-  // Праздник урожая: всё, что выросло на гряде
-  const [a, b, c] = shuffle(unit.letters) as [string, string, string];
-  const pairs = pairsStep(shuffle([...unit.letters, ...old.slice(0, 3)]));
-  const [m1, m2] = mathSteps(node.unit, 2, hard) as [Step, Step];
-  return [firstStep(a, seen, hard), m1, traceStep(b, hard), ...(pairs ? [pairs] : []), rainStep(c, seen, hard), m2, wordStep(seen, hard + 1), firstStep(b, seen, hard)];
 }
 
 /** Полив: короткий урок только из того, что начинает забываться */
 export function buildWatering(weak: string[], known: string[]): Step[] {
   const letters = weak.filter((c) => ALL.includes(c));
-  const digits = weak.filter((c) => !ALL.includes(c));
-  const steps: Step[] = [];
-  letters.slice(0, 5).forEach((c, i) => steps.push(i % 3 === 0 ? firstStep(c, known) : i % 3 === 1 ? rainStep(c, known) : traceStep(c)));
-  digits.slice(0, 2).forEach((c) => steps.push(traceStep(c)));
+  const used: string[] = [];
+  const steps = letters.slice(0, 5).map((c, i) => (i % 3 === 0 ? findStep(c, pick(PLACES.filter((p) => wordsWith(c, p).length)), used)! : i % 3 === 1 ? rainStep(c, known) : traceStep(c)));
+  weak.filter((c) => !ALL.includes(c)).slice(0, 2).forEach((c) => steps.push(traceStep(c)));
   const pairs = pairsStep(letters);
   if (pairs) steps.push(pairs);
   return steps.slice(0, 7);
 }
 
-export type GameKind = 'trace' | 'rain' | 'first' | 'word' | 'jam' | 'scales' | 'crow';
-/** Свободная игра: одно и то же упражнение пять раз */
+export type GameKind = 'trace' | 'rain' | 'word' | 'syllables' | 'read' | 'jam' | 'scales' | 'crow';
+/** Свободная игра: пять заданий одного вида */
 export function buildFree(game: GameKind, known: string[], max: number): Step[] {
-  const pool = uniq([...shuffle(known.filter((c) => ALL.includes(c))), ...shuffle([...'АОУМСПКН'])]).slice(0, 5);
+  const letters = known.filter((c) => ALL.includes(c));
+  const pool = uniq([...shuffle(letters), ...shuffle([...'АОУМСПКН'])]).slice(0, 5);
   const used: string[] = [];
   return pool.map((c, i) => {
     if (game === 'trace') return traceStep([...LETTERS, ...DIGITS].map((g) => g.char).filter((x) => !known.includes(x))[i] ?? c);
     if (game === 'rain') return rainStep(c, known);
-    if (game === 'first') return firstStep(c, known);
-    if (game === 'word') {
-      const s = wordStep(ALL, i < 2 ? 0 : i < 4 ? 1 : 2, undefined, used);
-      if (s.kind === 'word') used.push(s.word);
-      return s;
-    }
+    if (game === 'word') return holesStep(easy(WORDS.filter((w) => w.upper.length >= 3 && w.upper.length <= 6), letters, used, 12)!, [], i < 2 ? 1 : i < 4 ? 2 : 3, letters);
+    if (game === 'syllables') return syllablesStep(letters, used, undefined, i < 3 ? 2 : 3)!;
+    if (game === 'read') return readStep(letters, used, undefined, 5);
     if (game === 'crow') return mathStep(i % 2 ? 'minus' : 'plus', max);
     return mathStep(game, max);
   });
@@ -200,10 +381,11 @@ export function buildFree(game: GameKind, known: string[], max: number): Step[] 
 
 /** Какие буквы и цифры проверяет задание */
 export function charsOf(step: Step): string[] {
-  if (step.kind === 'trace' || step.kind === 'rain' || step.kind === 'first') return [step.char];
+  if (step.kind === 'trace' || step.kind === 'first' || step.kind === 'find') return [step.char];
+  if (step.kind === 'rain') return [...step.char];
   if (step.kind === 'pairs') return step.chars;
-  if (step.kind === 'word') return step.holes.map((i) => step.word[i]!.toUpperCase());
+  if (step.kind === 'blend') return [...step.a, ...step.b];
+  if (step.kind === 'word') return uniq(step.holes.map((i) => step.word[i]!.toUpperCase()));
   return [];
 }
 
-export const isGlyph = (c: string) => GLYPHS.has(c);

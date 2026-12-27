@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Text, View } from 'react-native';
 import { CROW, CROW_BOX } from '../art/characters';
-import { buzz, say, sfx } from '../audio';
-import { count, NUMBER_WORDS, praise } from '../data/russian';
+import { buzz, sfx } from '../audio';
+import { count } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, Hedgehog, ND, Pic, useLater, type Mood } from '../ui/Art';
-import { Frame, type StepProps } from '../ui/Frame';
+import { Frame, useLesson, type StepProps } from '../ui/Frame';
+import { Hand } from '../ui/Hand';
 import { useScale } from '../ui/scale';
 import { Press } from '../ui/Press';
 
@@ -34,6 +35,7 @@ const SPINES: Spot[] = [
 export function CrowGame({ plus, a, b, options, onDone }: StepProps & { plus: boolean; a: number; b: number; options: number[] }) {
   const { s, width } = useScale();
   const later = useLater();
+  const { teach } = useLesson();
   const w = Math.min(width, 680);
   const result = plus ? a + b : a - b;
 
@@ -54,14 +56,12 @@ export function CrowGame({ plus, a, b, options, onDone }: StepProps & { plus: bo
       sfx('nope');
       setMood('think');
       setWrong([...wrong, n]);
-      say(plus ? 'Посчитай все яблоки вместе' : 'Посчитай яблоки на ёжике');
       return;
     }
     setStage('done');
     setMood('joy');
     buzz('success');
     sfx('good');
-    say(`${NUMBER_WORDS[a]} ${plus ? 'плюс' : 'минус'} ${NUMBER_WORDS[b]} равно ${NUMBER_WORDS[result]}. ${praise()}`);
     later(() => onDone(wrong.length), 3000);
   };
 
@@ -90,7 +90,7 @@ export function CrowGame({ plus, a, b, options, onDone }: StepProps & { plus: bo
 
   return (
     <Frame
-      sky={C.lilac} ground={C.leaf} mood={mood} sayKey={`${a}${plus}${b}`}
+      sky={C.lilac} ground={C.leaf} mood={mood}
       text={plus ? `У меня ${apples(a)}, и ещё ${b} на траве. Сколько всего?` : `Было ${apples(a)}. Ворона взяла ${b}. Сколько осталось?`}
     >
       <View style={{ flex: 1, marginTop: 8 }} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
@@ -115,6 +115,7 @@ export function CrowGame({ plus, a, b, options, onDone }: StepProps & { plus: bo
             <Press key={n} label={`Ответ ${n}`} quiet disabled={wrong.includes(n) || stage === 'done'} onPress={() => answer(n)}
               style={{ width: 88 * s, height: 88 * s, borderRadius: 44 * s, backgroundColor: stage === 'done' && n === result ? C.sun : C.milk, opacity: wrong.includes(n) || (stage === 'done' && n !== result) ? 0.35 : 1, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ fontFamily: F.bold, fontSize: 48 * s, lineHeight: 58 * s, color: C.ink }}>{n}</Text>
+              {n === result && stage === 'ask' && (teach || wrong.length > 1) ? <Hand size={62 * s} style={{ right: -12 * s, bottom: -26 * s }} /> : null}
             </Press>
           ))}
         </View>

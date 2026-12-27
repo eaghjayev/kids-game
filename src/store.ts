@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 import { GIFTS, type Gift, type Slot } from './art/outfits';
 import { dayKey, gap } from './progress/days';
-import { NODES, UNITS, type PathNode } from './progress/lessons';
+import { LEVELS, ORDER, orderOf, unitAt, type PathNode } from './progress/lessons';
 
 /** Сила буквы: чем больше, тем реже её нужно повторять */
 type Strength = { s: number; day: string };
@@ -13,7 +13,6 @@ export type State = {
   /** Подсолнухи за свободные игры */
   flowers: number;
   sound: boolean;
-  voice: boolean;
   /** До скольки считаем в свободных играх */
   max: 5 | 10;
   /** Сколько раз пройден каждый урок тропинки (до 3) */
@@ -29,11 +28,13 @@ export type State = {
   strength: Record<string, Strength>;
   gifts: string[];
   wear: Partial<Record<Slot, string>>;
+  /** Виды заданий, которые ребёнок уже освоил: сколько раз показывали руку-подсказку */
+  taught: Record<string, number>;
 };
 
 const KEY = 'azbuka-na-gryadke/v1';
-const EMPTY = { planted: [], flowers: 0, levels: {}, startUnit: 0, suns: 0, days: [], today: { day: '', lessons: 0 }, strength: {}, gifts: [], wear: {} };
-const INITIAL: State = { ...EMPTY, sound: true, voice: true, max: 5, goal: 2 };
+const EMPTY = { planted: [], flowers: 0, levels: {}, startUnit: 0, suns: 0, days: [], today: { day: '', lessons: 0 }, strength: {}, gifts: [], wear: {}, taught: {} };
+const INITIAL: State = { ...EMPTY, sound: true, max: 5, goal: 2 };
 
 let state = INITIAL;
 const listeners = new Set<() => void>();
@@ -46,11 +47,35 @@ export function setState(patch: Partial<State>) {
   AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
 }
 
+/**
+ * В прошлой версии на букву был один урок («1-1», «1-2», «1-5»), теперь их пять («А1»…«А5»).
+ * Пройденные буквы засчитываем целиком: ребёнок остаётся там же, где был, а новые ступеньки может открыть сам.
+ */
+function upgradeLevels(levels: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, n] of Object.entries(levels)) {
+    const m = /^(\d+)-(\d)$/.exec(id);
+    if (!m) {
+      out[id] = n;
+      continue;
+    }
+    const unit = Number(m[1]) - 1;
+    const letter = { 1: 0, 2: 1, 5: 2 }[m[2]!];
+    if (letter !== undefined) for (let k = 1; k <= LEVELS; k++) out[`${ORDER[unit]![letter]}${k}`] = k === 1 ? n : 1;
+    if (m[2] === '4') out[`B${unit}`] = n;
+  }
+  return out;
+}
+
 export async function loadState() {
   try {
     const saved = await AsyncStorage.getItem(KEY);
-    // Сохранения первой версии подходят: новых полей в них нет, они берутся из INITIAL
-    if (saved) state = { ...INITIAL, ...JSON.parse(saved) };
+    // Новых полей в старых сохранениях нет, они берутся из INITIAL
+    if (saved) {
+      const { voice: _, ...old } = JSON.parse(saved);
+      state = { ...INITIAL, ...old };
+      state.levels = upgradeLevels(state.levels);
+    }
   } catch {
     // Не прочиталось — начинаем с пустого огорода
   }
@@ -89,15 +114,17 @@ export function thirsty(s: State = state): string[] {
 }
 
 export const levelOf = (s: State, node: PathNode) => s.levels[node.id] ?? 0;
-/** Первый непройденный узел; null — тропинка пройдена целиком */
-export const currentNode = (s: State): PathNode | null => NODES.find((n) => n.unit >= s.startUnit && !levelOf(s, n)) ?? null;
-export const isOpen = (s: State, node: PathNode) => {
-  const cur = currentNode(s);
-  return !cur || node.unit < s.startUnit || NODES.indexOf(node) <= NODES.indexOf(cur);
-};
+/** Первый непройденный урок. Он есть всегда: тропинка бесконечная. */
+export function currentNode(s: State): PathNode {
+  for (let u = s.startUnit; ; u++) {
+    const n = unitAt(u).nodes.find((x) => !levelOf(s, x));
+    if (n) return n;
+  }
+}
+export const isOpen = (s: State, node: PathNode, cur = currentNode(s)) => node.unit < s.startUnit || orderOf(node) <= orderOf(cur) || levelOf(s, node) > 0;
 
 /** Знакомые буквы: посаженные и все с пройденных гряд */
-export const knownChars = (s: State = state) => [...new Set([...UNITS.slice(0, s.startUnit).flatMap((u) => u.letters), ...s.planted])];
+export const knownChars = (s: State = state) => [...new Set([...ORDER.slice(0, s.startUnit).join(''), ...s.planted])];
 
 export const lessonsToday = (s: State = state) => (s.today.day === dayKey() ? s.today.lessons : 0);
 
@@ -120,16 +147,23 @@ export function finishLesson(opts: { node?: PathNode; mistakes: number; free?: b
   return { suns, perfect, newDay, goalReached: lessons === state.goal };
 }
 
-export const giftOf = (node: PathNode): Gift => GIFTS[node.unit]!;
-export function openBasket(node: PathNode): Gift {
+/** Наряды лежат в корзинках азбуки, дальше в корзинках солнышки */
+export const giftOf = (node: PathNode): Gift | null => GIFTS[node.unit] ?? null;
+export const BASKET_SUNS = 25;
+export function openBasket(node: PathNode) {
   const gift = giftOf(node);
+  const first = !levelOf(state, node);
   setState({
     levels: { ...state.levels, [node.id]: 3 },
-    gifts: state.gifts.includes(gift.id) ? state.gifts : [...state.gifts, gift.id],
-    wear: { ...state.wear, [gift.slot]: gift.id },
+    ...(gift
+      ? { gifts: state.gifts.includes(gift.id) ? state.gifts : [...state.gifts, gift.id], wear: { ...state.wear, [gift.slot]: gift.id } }
+      : { suns: state.suns + (first ? BASKET_SUNS : 0) }),
   });
-  return gift;
 }
+
+/** Первые разы показываем рукой, что делать */
+export const needsTeaching = (kind: string) => (state.taught[kind] ?? 0) < 2;
+export const taught = (kind: string) => setState({ taught: { ...state.taught, [kind]: (state.taught[kind] ?? 0) + 1 } });
 
 export const RANKS = [
   { from: 0, name: 'Новичок' },
@@ -139,9 +173,17 @@ export const RANKS = [
   { from: 650, name: 'Знаток грядок' },
   { from: 1000, name: 'Мастер урожая' },
 ];
+const LAST = RANKS[RANKS.length - 1]!;
+const MASTER_STEP = 500;
+/** Звания тоже не кончаются: после Мастера урожая идут Мастер урожая 2, 3, 4… */
 export function rankOf(suns: number) {
+  if (suns >= LAST.from) {
+    const n = Math.floor((suns - LAST.from) / MASTER_STEP);
+    const from = LAST.from + n * MASTER_STEP;
+    return { index: RANKS.length - 1 + n, name: n ? `${LAST.name} ${n + 1}` : LAST.name, from, next: { from: from + MASTER_STEP, name: `${LAST.name} ${n + 2}` } };
+  }
   const i = RANKS.filter((r) => suns >= r.from).length - 1;
-  return { index: i, name: RANKS[i]!.name, from: RANKS[i]!.from, next: RANKS[i + 1] };
+  return { index: i, name: RANKS[i]!.name, from: RANKS[i]!.from, next: RANKS[i + 1]! };
 }
 
 export const useStore = () =>

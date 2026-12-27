@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Text, View } from 'react-native';
-import { hush, say, sfx } from '../audio';
+import { sfx } from '../audio';
 import { Caterpillar } from '../games/Caterpillar';
 import { CrowGame } from '../games/Crow';
+import { Blend } from '../games/Blend';
+import { Find } from '../games/Find';
 import { First } from '../games/First';
 import { Jam } from '../games/Jam';
 import { Pairs } from '../games/Pairs';
 import { Rain } from '../games/Rain';
+import { Read } from '../games/Read';
+import { Row } from '../games/Row';
 import { Scales } from '../games/Scales';
+import { Syllables } from '../games/Syllables';
 import { Trace } from '../games/Trace';
 import { charsOf, type Step } from '../progress/lessons';
-import { practise } from '../store';
+import { needsTeaching, practise, taught } from '../store';
 import { C, F } from '../theme';
 import { Hedgehog, PopIn } from '../ui/Art';
 import { LessonContext } from '../ui/Frame';
@@ -24,6 +29,11 @@ function Play({ step, onDone }: { step: Step; onDone: (mistakes: number) => void
     case 'first': return <First {...step} onDone={onDone} />;
     case 'pairs': return <Pairs {...step} onDone={onDone} />;
     case 'word': return <Caterpillar {...step} onDone={onDone} />;
+    case 'find': return <Find {...step} onDone={onDone} />;
+    case 'blend': return <Blend {...step} onDone={onDone} />;
+    case 'syllables': return <Syllables {...step} onDone={onDone} />;
+    case 'read': return <Read {...step} onDone={onDone} />;
+    case 'row': return <Row {...step} onDone={onDone} />;
     case 'jam': return <Jam {...step} onDone={onDone} />;
     case 'scales': return <Scales {...step} onDone={onDone} />;
     case 'crow': return <CrowGame {...step} onDone={onDone} />;
@@ -48,9 +58,7 @@ export function Lesson({ steps, onQuit, onFinish }: Props) {
 
   const quit = () => {
     if (at === 0) return onQuit();
-    hush();
     setAsking(true);
-    say('Уже уходишь? Урок почти готов!');
   };
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -65,6 +73,7 @@ export function Lesson({ steps, onQuit, onFinish }: Props) {
     const { step, again } = queue[at]!;
     const ok = mistakes <= forgiven(step.kind);
     practise(charsOf(step), ok);
+    if (needsTeaching(step.kind)) taught(step.kind);
     let next = queue;
     if (ok || again) setRight(right + 1);
     else {
@@ -79,11 +88,13 @@ export function Lesson({ steps, onQuit, onFinish }: Props) {
     if (next[at + 1]!.again && !again) {
       setBridge(true);
       sfx('rustle');
-      say('А теперь ещё разок то, что было трудно');
     }
   };
 
-  const context = useMemo(() => ({ progress: Math.min(1, right / steps.length), onHome: quit }), [right, steps.length, at]);
+  const kind = queue[at]!.step.kind;
+  // Решаем один раз на задание, иначе подсказка пропала бы посреди него
+  const teach = useMemo(() => needsTeaching(kind), [at, kind]);
+  const context = useMemo(() => ({ progress: Math.min(1, right / steps.length), onHome: quit, teach }), [right, steps.length, at, teach]);
 
   if (bridge) {
     return (

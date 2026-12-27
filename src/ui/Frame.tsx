@@ -1,15 +1,16 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ICONS, SPROUT } from '../art/characters';
-import { hush, say } from '../audio';
+import { SPROUT } from '../art/characters';
+
 import { C, F } from '../theme';
 import { Art, Hedgehog, Hill, ND, type Mood } from './Art';
-import { Press, RoundButton } from './Press';
+import { RoundButton } from './Press';
 import { useScale } from './scale';
 
 /** Урок сообщает заданию, сколько уже пройдено и куда выходить */
-export const LessonContext = createContext<{ progress: number | null; onHome: () => void }>({ progress: null, onHome: () => {} });
+export const LessonContext = createContext<{ progress: number | null; onHome: () => void; /** Такое задание встретилось впервые: показываем рукой, что делать */ teach: boolean }>({ progress: null, onHome: () => {}, teach: false });
+export const useLesson = () => useContext(LessonContext);
 /** Каждое задание по окончании сообщает, сколько раз ошиблись */
 export type StepProps = { onDone: (mistakes: number) => void };
 
@@ -38,22 +39,14 @@ type FrameProps = {
   ground: string;
   /** Что написано у ёжика */
   text: string;
-  /** Как произнести, если отличается от написанного */
-  voice?: string;
-  /** Фраза звучит сама, когда меняется задание; остальные реплики игра говорит через say() */
-  sayKey?: string | number;
   mood?: Mood;
   children: ReactNode;
 };
 
-export function Frame({ sky, ground, text, voice, sayKey, mood = 'happy', children }: FrameProps) {
+export function Frame({ sky, ground, text, mood = 'happy', children }: FrameProps) {
   const { s } = useScale();
   const inset = useSafeAreaInsets();
   const { progress, onHome } = useContext(LessonContext);
-
-  useEffect(() => say(voice ?? text), [sayKey]);
-  useEffect(() => hush, []);
-
   return (
     <View style={{ flex: 1, backgroundColor: sky }}>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
@@ -69,11 +62,8 @@ export function Frame({ sky, ground, text, voice, sayKey, mood = 'happy', childr
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, marginTop: 10 * s }}>
         <Hedgehog width={92 * s} mood={mood} />
         <View style={{ width: 0, height: 0, borderTopWidth: 9, borderBottomWidth: 9, borderRightWidth: 14, borderTopColor: 'transparent', borderBottomColor: 'transparent', borderRightColor: C.milk, marginLeft: 6, marginRight: -1 }} />
-        <View style={{ flex: 1 }}>
-          <Press label={`Повторить: ${voice ?? text}`} quiet onPress={() => say(voice ?? text)} style={{ backgroundColor: C.milk, borderRadius: 22, paddingVertical: 12 * s, paddingLeft: 16, paddingRight: 12, minHeight: 64 * s, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 20 * s, lineHeight: 25 * s, color: C.ink }}>{text}</Text>
-            <Art xml={ICONS.ear} width={26 * s} />
-          </Press>
+        <View accessibilityRole="header" accessibilityLabel={`Задание: ${text}`} style={{ flex: 1, backgroundColor: C.milk, borderRadius: 22, paddingVertical: 12 * s, paddingHorizontal: 16, minHeight: 64 * s, justifyContent: 'center' }}>
+          <Text style={{ fontFamily: F.bold, fontSize: 21 * s, lineHeight: 26 * s, color: C.ink }}>{text}</Text>
         </View>
       </View>
 

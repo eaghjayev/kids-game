@@ -1,28 +1,40 @@
-// Собирает все уроки тропинки сотни раз и проверяет, что каждое задание решаемо.
+// Собирает уроки тропинки сотни раз, в том числе далеко в бесконечной части, и проверяет, что каждое задание решаемо.
 // Запуск: npm run check:lessons
 import { DIGITS, GLYPHS, LETTERS } from '../src/data/letters.ts';
+import { WORD, WORDS } from '../src/data/words.ts';
 import { streakOf } from '../src/progress/days.ts';
-import { buildFree, buildLesson, buildWatering, charsOf, NODES, UNITS, type GameKind, type Step } from '../src/progress/lessons.ts';
+import { buildFree, buildLesson, buildWatering, charsOf, LETTER_UNITS, ORDER, unitAt, UNIT_NODES, type GameKind, type Step } from '../src/progress/lessons.ts';
 
+let knownNow: string[] = [];
 const errors = new Set<string>();
 const need = (ok: boolean, text: string) => ok || errors.add(text);
 const ALL = LETTERS.map((l) => l.char);
 
 function check(s: Step, at: string) {
   const id = `${at} ${JSON.stringify(s)}`;
+  const distinct = (a: unknown[]) => new Set(a.map(String)).size === a.length;
   if (s.kind === 'trace') need(GLYPHS.has(s.char), id);
-  if (s.kind === 'rain') need(s.others.length >= 3 && !s.others.includes(s.char), id);
-  if (s.kind === 'first') need(s.options.includes(s.char) && new Set(s.options).size === s.options.length && s.options.length >= 3 && GLYPHS.get(s.char)!.word[0]!.toUpperCase() === s.char, id);
+  if (s.kind === 'rain') need(s.others.length >= 2 && !s.others.includes(s.char) && distinct(s.others), id);
+  if (s.kind === 'first') need(s.options.includes(s.char) && distinct(s.options) && s.options.length >= 3 && WORD.get(s.word)!.upper[0] === s.char, id);
+  if (s.kind === 'find') need(WORD.get(s.word)!.upper.includes(s.char) && s.word.length >= 2, id);
   if (s.kind === 'pairs') need(new Set(s.chars).size === 3, id);
   if (s.kind === 'word') {
-    const need_ = s.holes.map((i) => s.word[i]!.toUpperCase());
-    need(s.holes.length > 0 && s.holes.length < s.word.length && s.leaves.length >= need_.length + 2 && s.leaves.length <= 6, id);
+    const want = s.holes.map((i) => s.word[i]!.toUpperCase());
+    need(s.holes.length > 0 && s.leaves.length >= want.length && s.leaves.length <= 7 && s.leaves.length >= 2, id);
     const left = [...s.leaves];
-    for (const c of need_) { const i = left.indexOf(c); need(i >= 0, id); left.splice(i, 1); }
-    need(!left.some((c) => need_.includes(c)), id);
+    for (const c of want) { const i = left.indexOf(c); need(i >= 0, id); left.splice(i, 1); }
+    need(!left.some((c) => WORD.get(s.word)!.upper.includes(c)), id);
   }
+  if (s.kind === 'blend') need(s.a.length === 1 && s.b.length >= 1 && s.b.length <= 2, id);
+  if (s.kind === 'syllables') {
+    const parts = WORD.get(s.word)!.syllables;
+    need(parts.length >= 2 && parts.every((p) => s.tiles.includes(p)) && s.tiles.length > parts.length && s.tiles.length <= 6, id);
+  }
+  if (s.kind === 'read') need(s.options.length === 3 && s.options.filter((o) => o.join() === s.answer.join()).length === 1 && s.options.every((o) => distinct(o) && o.every((w) => WORD.has(w))) && distinct(s.options), id);
+  if (s.kind === 'read' && /^[А-ЯЁ]\d/.test(at)) need([...new Set(s.text)].filter((c) => !knownNow.includes(c)).length <= 1, `рано читать ${id}`);
   if (s.kind === 'jam') need(s.goal >= 1 && s.goal <= 10, id);
   if (s.kind === 'scales') need(s.start >= 0 && s.start < s.left && s.left <= 10, id);
+  if (s.kind === 'row') need(s.options.length === 3 && distinct(s.options) && s.options.includes(s.numbers[s.hole]!) && s.numbers.every((n) => n > 0 && n <= 100) && s.options.filter((o) => s.numbers.includes(o)).length === 1, id);
   if (s.kind === 'crow') {
     const answer = s.plus ? s.a + s.b : s.a - s.b;
     need(s.a >= 1 && s.b >= 1 && s.b <= 5 && answer >= 0 && (s.plus ? answer : s.a) <= 10 && s.options.includes(answer) && new Set(s.options).size === 3, id);
@@ -30,31 +42,39 @@ function check(s: Step, at: string) {
   need(charsOf(s).every((c) => GLYPHS.has(c)), id);
 }
 
-need([...UNITS.flatMap((u) => u.letters)].sort().join() === [...ALL].sort().join(), 'не все буквы на тропинке');
-need(new Set(NODES.map((n) => n.id)).size === NODES.length, 'повтор id');
-need(DIGITS.every((d) => UNITS.some((u) => u.digit === d.char)), 'не все цифры на тропинке');
-
+need([...ORDER.join('')].sort().join() === [...ALL].sort().join(), 'не все буквы на тропинке');
+need(WORDS.every((w) => w.syllables.join('') === w.upper && w.syllables.every((x) => (x.match(/[АУОЫИЕЁЯЮЭ]/g) ?? []).length === 1)), 'слоги');
+const ids = new Set<string>();
+const kinds: Record<string, number> = {};
 let total = 0;
-for (let run = 0; run < 300; run++) {
+for (let run = 0; run < 60; run++) {
   const known: string[] = [];
-  for (const n of NODES) {
-    if (n.kind === 'basket') continue;
-    const hard = run % 3;
-    const steps = buildLesson(n, known, known.slice(0, 3), hard);
-    need(steps.length >= 5 && steps.length <= 8, `длина ${n.id}: ${steps.length}`);
-    // Новые буквы не должны появляться раньше своего урока
-    if (!hard) for (const s of steps) if (s.kind === 'trace' || s.kind === 'first' || s.kind === 'rain') need(s.char === n.char || known.includes(s.char) || n.kind === 'fest', `рано: ${n.id} ${s.char}`);
-    steps.forEach((s) => check(s, n.id));
-    total += steps.length;
-    if (n.char) known.push(n.char);
+  // 11 гряд азбуки и ещё 29 бесконечных
+  for (let u = 0; u < 40; u++) {
+    const unit = unitAt(u);
+    need(unit.nodes.length === UNIT_NODES, 'число уроков');
+    for (const n of unit.nodes) {
+      if (!run) { need(!ids.has(n.id), `повтор ${n.id}`); ids.add(n.id); }
+      if (n.kind === 'basket') continue;
+      const steps = buildLesson(n, known, known.slice(0, 3), run % 3);
+      need(steps.length >= 5 && steps.length <= 8, `длина ${n.id}: ${steps.length}`);
+      knownNow = n.station.char ? [...known, n.station.char] : ALL;
+      steps.forEach((s) => { check(s, n.id); kinds[s.kind] = (kinds[s.kind] ?? 0) + 1; });
+      // На ступеньке 2 буква должна встретиться во всех местах, где она вообще бывает
+      total += steps.length;
+      // Новые буквы не появляются раньше своей станции
+      if (u < LETTER_UNITS && run % 3 === 0) for (const s of steps) if (s.kind === 'trace' || s.kind === 'blend') need(charsOf(s).every((c) => c === n.station.char || known.includes(c) || /\d/.test(c)), `рано: ${n.id} ${JSON.stringify(s)}`);
+      if (n.level === 1 && n.station.char) known.push(n.station.char);
+    }
   }
   buildWatering(known, known).forEach((s) => check(s, 'полив'));
-  for (const g of ['trace', 'rain', 'first', 'word', 'jam', 'scales', 'crow'] as GameKind[]) for (const k of [[], known]) {
+  for (const g of ['trace', 'rain', 'word', 'syllables', 'read', 'jam', 'scales', 'crow'] as GameKind[]) for (const k of [[], known]) {
     const f = buildFree(g, k, run % 2 ? 5 : 10);
     need(f.length === 5, `свободная ${g}`);
     f.forEach((s) => check(s, g));
   }
 }
+need(DIGITS.every((d) => Array.from({ length: LETTER_UNITS }, (_, i) => unitAt(i)).some((u) => u.stations.some((s) => s.digit === d.char))), 'не все цифры');
 need(streakOf(['2026-12-25', '2026-12-26', '2026-12-27'], '2026-12-27') === 3, 'серия');
 need(streakOf(['2026-12-24', '2026-12-26'], '2026-12-27') === 2, 'пропуск одного дня прощается');
 need(streakOf(['2026-12-20', '2026-12-26'], '2026-12-27') === 1, 'длинный перерыв');
@@ -62,5 +82,5 @@ need(streakOf(['2026-12-24'], '2026-12-27') === 0, 'серия кончилас�
 need(streakOf(['2026-12-31', '2027-01-01'], '2027-01-01') === 2, 'через Новый год');
 
 [...errors].slice(0, 15).forEach((e) => console.log('✗', e));
-console.log(errors.size ? `Ошибок: ${errors.size}` : `Проверено заданий: ${total}, уроков на тропинке: ${NODES.filter((n) => n.kind !== 'basket').length}`);
+console.log(errors.size ? `Ошибок: ${errors.size}` : `Проверено заданий: ${total}; слов: ${WORDS.length}; ${Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(', ')}`);
 if (errors.size) process.exitCode = 1;

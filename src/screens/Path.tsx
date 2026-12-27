@@ -4,18 +4,18 @@ import Svg, { Path as Line } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CATERPILLAR_HEAD, ICONS, SPROUT, SUNFLOWER } from '../art/characters';
 import { BASKET, SUN, WATER } from '../art/outfits';
-import { say, sfx } from '../audio';
+import { sfx } from '../audio';
+import { wordsWith } from '../data/words';
 import { streakOf } from '../progress/days';
-import { UNITS, type PathNode, type Unit } from '../progress/lessons';
+import { LETTER_UNITS, LEVELS, STATIONS, unitAt, type PathNode, type Station } from '../progress/lessons';
 import { currentNode, isOpen, lessonsToday, levelOf, useStore } from '../store';
 import { C, F } from '../theme';
 import { Art, Hedgehog, Hill, ND, Pic, PopIn } from '../ui/Art';
 import { Press } from '../ui/Press';
 import { useScale } from '../ui/scale';
+import { Vine } from '../ui/Vine';
 
 const SKIES = [C.lime, C.sky, C.pink, C.teal, C.lilac, C.sun];
-/** Тропинка петляет: сдвиг каждого урока от середины */
-const BEND = [-0.1, 0.55, 0.9, 0.45, -0.35, -0.9, -0.3];
 
 /** Маленькая сводка сверху: дни подряд, цель на сегодня, солнышки */
 function Stats({ onParents }: { onParents: () => void }) {
@@ -59,76 +59,122 @@ function Pointer({ size }: { size: number }) {
   );
 }
 
-const titleOf = (n: PathNode) => (n.kind === 'letter' ? `Буква ${n.char}` : n.kind === 'math' ? 'Счёт' : n.kind === 'basket' ? 'Подарок' : n.kind === 'words' ? 'Слова' : 'Праздник урожая');
-
 /** Смешивает краску земли с цветом гряды: закрытый холмик бледный, но тропинка сквозь него не просвечивает */
 function mix(a: string, b: string, part: number): string {
   const at = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
   return `rgb(${[0, 1, 2].map((i) => Math.round(at(a, i) * part + at(b, i) * (1 - part))).join(',')})`;
 }
 
-/** Урок — холмик земли. Чем чаще проходишь, тем выше растение: росток, цветок, подсолнух. */
-function Mound({ node, sky, level, open, current, onPress }: { node: PathNode; sky: string; level: number; open: boolean; current: boolean; onPress: () => void }) {
+const STAGES = ['Знакомство', 'Буква в словах', 'Слоги', 'Слова', 'Проверка'];
+const titleOf = (n: PathNode) => (n.kind === 'basket' ? 'Корзинка' : `${n.station.char ? `Буква ${n.station.char}: ${STAGES[n.level - 1]}` : `Этап ${n.station.id.slice(1, -1)}`}, ступенька ${n.level}`);
+
+/** Что ждёт на ступеньке: буква, поиск в словах, слоги, слова, проверка */
+function Sign({ node, color }: { node: PathNode; color: string }) {
   const { s } = useScale();
-  const w = 112 * s;
+  const text = (t: string, size = 30) => <Text style={{ fontFamily: F.bold, fontSize: size * s, lineHeight: size * 1.24 * s, color }}>{t}</Text>;
+  if (!node.station.char) return text(String(node.level));
+  if (node.level === 1) return text(node.station.char);
+  if (node.level === 3) return <Pic name="улитка" size={34 * s} />;
+  if (node.level === 4) return <Art xml={CATERPILLAR_HEAD} box="0 0 100 110" width={32 * s} />;
+  return <Pic name={node.level === 2 ? 'очки' : 'тыква'} size={34 * s} />;
+}
+
+const STEP = 98;
+const STATION = 214;
+const BLOCK = STATION + LEVELS * STEP;
+const UNIT = STATIONS * BLOCK + 176;
+const PREVIEW = 118;
+const CRUMB = 118;
+
+/** Ступенька. Чем чаще проходишь, тем выше растение: росток, цветок, подсолнух. */
+function Crumb({ node, sky, level, open, current, onPress }: { node: PathNode; sky: string; level: number; open: boolean; current: boolean; onPress: () => void }) {
+  const { s } = useScale();
+  const basket = node.kind === 'basket';
+  const w = (basket ? 116 : 88) * s;
   const color = current ? C.tomato : open ? C.soil : mix(C.soil, sky, 0.45);
-  const label = { fontFamily: F.bold, fontSize: 38 * s, lineHeight: 46 * s, color: level ? C.sun : C.milk } as const;
   return (
-    <Press label={`${titleOf(node)}${open ? (level ? `, пройден ${level} раз` : '') : ', пока закрыт'}`} quiet={!open} onPress={onPress} style={{ width: w, height: 132 * s, alignItems: 'center', justifyContent: 'flex-end' }}>
-      <View style={{ height: 70 * s, justifyContent: 'flex-end', marginBottom: -7 * s, zIndex: 1 }}>
-        {node.kind === 'basket' ? <View style={{ marginBottom: -6 * s }}><Art xml={BASKET(level > 0)} box="0 0 120 110" width={78 * s} /></View>
-          : current ? <View style={{ marginBottom: 14 * s }}><Pointer size={44 * s} /></View>
-          : level === 1 ? <Art xml={SPROUT} width={50 * s} />
-          : level === 2 ? <Pic name="цветок" size={62 * s} />
-          : level >= 3 ? <Art xml={SUNFLOWER} box="0 0 100 160" width={46 * s} /> : null}
+    <Press label={`${titleOf(node)}${open ? (level ? `, пройдено ${level}` : '') : ', пока закрыто'}`} quiet={!open} onPress={onPress} style={{ width: 118 * s, height: CRUMB * s, alignItems: 'center', justifyContent: 'flex-end' }}>
+      <View style={{ height: 66 * s, justifyContent: 'flex-end', marginBottom: -6 * s, zIndex: 1 }}>
+        {basket ? <View style={{ marginBottom: -8 * s }}><Art xml={BASKET(level > 0)} box="0 0 120 110" width={84 * s} /></View>
+          : current ? <View style={{ marginBottom: 12 * s }}><Pointer size={38 * s} /></View>
+          : level === 1 ? <Art xml={SPROUT} width={38 * s} />
+          : level === 2 ? <Pic name="цветок" size={48 * s} />
+          : level >= 3 ? <Art xml={SUNFLOWER} box="0 0 100 160" width={38 * s} /> : null}
       </View>
-      <View style={{ width: w, height: 62 * s, borderTopLeftRadius: 56 * s, borderTopRightRadius: 56 * s, borderBottomLeftRadius: 18 * s, borderBottomRightRadius: 18 * s, backgroundColor: color, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 7 * s, borderBottomColor: current ? C.tomatoDeep : open ? C.soilDark : mix(C.soilDark, sky, 0.55) }}>
-        {node.kind === 'fest' ? <Pic name="тыква" size={44 * s} />
-          : node.kind === 'words' ? <Art xml={CATERPILLAR_HEAD} box="0 0 100 110" width={42 * s} />
-          : node.kind === 'basket' ? null
-          : <Text style={label}>{node.kind === 'math' ? `+${node.label}`.slice(node.char ? 1 : 0) : node.label}</Text>}
+      <View style={{ width: w, height: 50 * s, borderTopLeftRadius: 44 * s, borderTopRightRadius: 44 * s, borderBottomLeftRadius: 16 * s, borderBottomRightRadius: 16 * s, backgroundColor: color, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 6 * s, borderBottomColor: current ? C.tomatoDeep : open ? C.soilDark : mix(C.soilDark, sky, 0.55) }}>
+        {basket ? null : <Sign node={node} color={level ? C.sun : C.milk} />}
       </View>
     </Press>
   );
 }
 
-const STEP = 122;
-const HEAD = 118;
-const TAIL = 66;
-const PREVIEW = 128;
+/** Станция: большая грядка с буквой. Когда пройдены все пять ступенек, буква вырастает лозой. */
+function StationBed({ station, sky, done, open }: { station: Station; sky: string; done: boolean; open: boolean }) {
+  const { s } = useScale();
+  const h = 158 * s;
+  const word = station.char ? wordsWith(station.char, 'start')[0] ?? wordsWith(station.char, 'middle')[0] : undefined;
+  const label = (t: string) => <Text style={{ fontFamily: F.bold, fontSize: 96 * s, lineHeight: 118 * s, color: open ? C.milk : 'rgba(255,247,236,0.6)' }}>{t}</Text>;
+  return (
+    <View accessibilityLabel={station.char ? `Буква ${station.char}${done ? ', выросла' : ''}` : undefined} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ height: h, minWidth: 150 * s, paddingHorizontal: 16 * s, borderRadius: 40 * s, backgroundColor: open ? C.soil : mix(C.soil, sky, 0.45), alignItems: 'center', justifyContent: 'center' }}>
+        {station.char ? (done ? <Vine char={station.char} size={112 * s} furrow /> : label(station.char))
+          : station.topic === 'words' ? <Art xml={CATERPILLAR_HEAD} box="0 0 100 110" width={104 * s} />
+          : station.topic === 'phrases' ? <View style={{ flexDirection: 'row' }}><Pic name="дом" size={78 * s} /><Pic name="лук" size={78 * s} /></View>
+          : label(station.label)}
+      </View>
+      {word && open ? <View style={{ width: 84 * s, height: 84 * s, borderRadius: 42 * s, marginLeft: -22 * s, marginTop: 92 * s, backgroundColor: C.milk, alignItems: 'center', justifyContent: 'center' }}><Pic name={word.text} size={60 * s} /></View> : null}
+    </View>
+  );
+}
 
-type UnitProps = { unit: Unit; levels: number[]; opened: boolean[]; current?: string; width: number; onOpen: (n: PathNode) => void; onLocked: () => void };
+const skyOf = (unit: number) => SKIES[unit % SKIES.length]!;
+const bend = (n: PathNode) => (n.kind === 'basket' ? 0 : [0.45, 0.95, 0.55, -0.3, -0.85][n.level - 1]! * ((n.unit * STATIONS + Math.floor(n.pos / LEVELS)) % 2 ? -1 : 1));
+/** Верх ступеньки внутри гряды */
+const topOf = (n: PathNode) => (n.kind === 'basket' ? STATIONS * BLOCK + 6 : Math.floor(n.pos / LEVELS) * BLOCK + STATION - 14 + (n.level - 1) * STEP);
+
+type UnitProps = { unit: number; levels: number[]; opened: boolean[]; current?: string; width: number; onOpen: (n: PathNode) => void; onLocked: () => void };
 
 const UnitBand = memo(function UnitBand({ unit, levels, opened, current, width, onOpen, onLocked }: UnitProps) {
   const { s } = useScale();
-  const color = SKIES[unit.index % SKIES.length]!;
-  const swing = Math.min(width / 2 - 84 * s, 170);
-  const x = (i: number) => width / 2 + BEND[i]! * (unit.index % 2 ? -1 : 1) * swing;
-  const y = (i: number) => (HEAD + i * STEP) * s + 100 * s;
-  const d = unit.nodes.map((_, i) => (i ? `C${x(i - 1)} ${(y(i - 1) + y(i)) / 2} ${x(i)} ${(y(i - 1) + y(i)) / 2} ${x(i)} ${y(i)}` : `M${x(0)} ${y(0)}`)).join('');
-  const height = (HEAD + unit.nodes.length * STEP + TAIL) * s;
+  const { stations, nodes } = unitAt(unit);
+  const color = skyOf(unit);
+  const swing = Math.min(width / 2 - 74 * s, 160);
+  const x = (n: PathNode) => width / 2 + bend(n) * swing;
+  const dots: [number, number][] = [];
+  nodes.forEach((n) => {
+    if (n.level === 1) dots.push([width / 2, (Math.floor(n.pos / LEVELS) * BLOCK + 100) * s]);
+    dots.push([x(n), (topOf(n) + CRUMB - 26) * s]);
+  });
+  const d = dots.map(([px, py], i) => {
+    if (!i) return `M${px} ${py}`;
+    const [ax, ay] = dots[i - 1]!;
+    return `C${ax} ${(ay + py) / 2} ${px} ${(ay + py) / 2} ${px} ${py}`;
+  }).join('');
+  const height = UNIT * s;
   return (
     <View style={{ marginTop: -34 * s }}>
-      <Hill color={color} height={36 * s} flip={unit.index % 2 === 1} />
+      <Hill color={color} height={36 * s} flip={unit % 2 === 1} />
       <View style={{ height, backgroundColor: color }}>
-        <View style={{ position: 'absolute', top: 10 * s, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 16 * s }}>
-          {unit.letters.map((l) => <Text key={l} style={{ fontFamily: F.bold, fontSize: 60 * s, lineHeight: 72 * s, color: C.ink }}>{l}</Text>)}
-        </View>
         <Svg width={width} height={height} style={{ position: 'absolute', pointerEvents: 'none' }}>
-          <Line d={d} stroke={C.milk} strokeWidth={13 * s} strokeDasharray={[1, 25 * s]} strokeLinecap="round" fill="none" />
+          <Line d={d} stroke={C.milk} strokeWidth={11 * s} strokeDasharray={[1, 22 * s]} strokeLinecap="round" fill="none" />
         </Svg>
-        {unit.nodes.map((n, i) => {
+        {stations.map((st, i) => (
+          <View key={st.id} style={{ position: 'absolute', top: (i * BLOCK + 20) * s, left: 0, right: 0, pointerEvents: 'none' }}>
+            <StationBed station={st} sky={color} open={opened[i * LEVELS]!} done={levels.slice(i * LEVELS, (i + 1) * LEVELS).every((l) => l > 0)} />
+          </View>
+        ))}
+        {nodes.map((n, i) => {
           const here = n.id === current;
-          const right = x(i) > width / 2;
+          const right = bend(n) >= 0;
           return (
-            <View key={n.id} style={{ position: 'absolute', left: 0, right: 0, top: (HEAD + i * STEP) * s, height: 132 * s, pointerEvents: 'box-none' }}>
+            <View key={n.id} style={{ position: 'absolute', left: 0, right: 0, top: topOf(n) * s, height: CRUMB * s, pointerEvents: 'box-none' }}>
               {here ? (
-                <PopIn style={{ position: 'absolute', bottom: 0, left: right ? x(i) - 190 * s : x(i) + 64 * s }}>
-                  <Hedgehog width={118 * s} style={right ? undefined : { transform: [{ scaleX: -1 }] }} />
+                <PopIn style={{ position: 'absolute', bottom: 0, left: right ? x(n) - 174 * s : x(n) + 52 * s }}>
+                  <Hedgehog width={116 * s} style={right ? undefined : { transform: [{ scaleX: -1 }] }} />
                 </PopIn>
               ) : null}
-              <View style={{ position: 'absolute', left: x(i) - 56 * s }}>
-                <Mound node={n} sky={color} level={levels[i]!} open={opened[i]!} current={here} onPress={() => (opened[i] ? onOpen(n) : onLocked())} />
+              <View style={{ position: 'absolute', left: x(n) - 59 * s }}>
+                <Crumb node={n} sky={color} level={levels[i]!} open={opened[i]!} current={here} onPress={() => (opened[i] ? onOpen(n) : onLocked())} />
               </View>
             </View>
           );
@@ -138,26 +184,56 @@ const UnitBand = memo(function UnitBand({ unit, levels, opened, current, width, 
   );
 }, (a, b) => a.width === b.width && a.current === b.current && a.levels.join() === b.levels.join() && a.opened.join() === b.opened.join());
 
-/** Тропинка через весь огород: 11 гряд, от первых гласных до твёрдого знака */
+/** Свёрнутая гряда: пройденную можно развернуть, будущая показывает, что ждёт впереди */
+function Folded({ unit, passed, onPress }: { unit: number; passed: boolean; onPress: () => void }) {
+  const { s } = useScale();
+  const color = skyOf(unit);
+  const { stations } = unitAt(unit);
+  return (
+    <View style={{ marginTop: -34 * s }}>
+      <Press label={`Гряда ${unit + 1}${stations[0]!.char ? `: ${stations.map((x) => x.char).join(', ')}` : ''}${passed ? ', пройдена, открыть' : ', впереди'}`} disabled={!passed} onPress={onPress}>
+        <Hill color={color} height={36 * s} flip={unit % 2 === 1} />
+        <View style={{ height: PREVIEW * s, backgroundColor: color, flexDirection: 'row', justifyContent: 'center', gap: 22 * s, paddingTop: 2 * s }}>
+          {stations.map((st) => (
+            <View key={st.id} style={{ alignItems: 'center', opacity: passed ? 1 : 0.45, minWidth: 64 * s }}>
+              {st.topic === 'words' ? <View style={{ marginTop: 6 * s }}><Art xml={CATERPILLAR_HEAD} box="0 0 100 110" width={48 * s} /></View>
+                : st.topic === 'phrases' ? <View style={{ flexDirection: 'row', marginTop: 10 * s }}><Pic name="дом" size={42 * s} /><Pic name="лук" size={42 * s} /></View>
+                : <Text style={{ fontFamily: F.bold, fontSize: 48 * s, lineHeight: 60 * s, color: C.ink }}>{st.label}</Text>}
+              {passed ? <View style={{ marginTop: -4 * s }}><Pic name="цветок" size={26 * s} /></View> : null}
+            </View>
+          ))}
+        </View>
+      </Press>
+    </View>
+  );
+}
+
+/** Сколько бесконечных гряд видно впереди */
+const AHEAD = 3;
+
+/** Тропинка: 33 буквы по пять ступенек, а дальше слоги, слова, счёт и чтение без конца */
 export function PathScreen({ onOpen, onParents }: { onOpen: (n: PathNode) => void; onParents: () => void }) {
   const { s, width } = useScale();
   const state = useStore();
   const cur = currentNode(state);
   const scroll = useRef<ScrollViewInstance>(null);
   const [view, setView] = useState(0);
-  const at = cur ? cur.unit : UNITS.length - 1;
+  const [unfolded, setUnfolded] = useState<number[]>([]);
+  const last = Math.max(LETTER_UNITS - 1, cur.unit) + AHEAD;
 
-  useEffect(() => say(state.suns ? 'Идём дальше!' : 'Привет! Я ёжик. Пойдём по тропинке растить буквы!'), []);
+  const toCurrent = (animated: boolean) => {
+    let top = 34 * s;
+    for (let u = 0; u < cur.unit; u++) top += ((unfolded.includes(u) ? UNIT : PREVIEW) + 2) * s;
+    scroll.current?.scrollTo({ y: Math.max(0, top + topOf(cur) * s - view * (cur.level === 1 ? 0.5 : 0.36)), animated });
+  };
   useEffect(() => {
-    if (!view || !cur) return;
-    const unitHeight = (HEAD + 7 * STEP + TAIL + 2) * s;
-    const top = cur.unit * unitHeight + (HEAD + UNITS[cur.unit]!.nodes.indexOf(cur) * STEP) * s;
-    scroll.current?.scrollTo({ y: Math.max(0, top - view * 0.4), animated: false });
-  }, [view > 0, cur?.id, s]);
+    if (view) toCurrent(false);
+  }, [view > 0, cur.id, s]);
 
+  // Закрытая ступенька возвращает к ёжику
   const locked = () => {
     sfx('nope');
-    say('Сначала пройди урок, где стоит ёжик');
+    toCurrent(true);
   };
 
   return (
@@ -165,28 +241,11 @@ export function PathScreen({ onOpen, onParents }: { onOpen: (n: PathNode) => voi
       <Stats onParents={onParents} />
       <ScrollView ref={scroll} style={{ flex: 1 }} bounces={false} showsVerticalScrollIndicator={false} onLayout={(e) => setView(e.nativeEvent.layout.height)}>
         <View style={{ height: 34 * s, backgroundColor: SKIES[0] }} />
-        {UNITS.map((u) => {
-          // Дальние гряды только выглядывают: видно, какие буквы ждут впереди
-          if (u.index > at + 1) {
-            const color = SKIES[u.index % SKIES.length]!;
-            return (
-              <View key={u.index} style={{ marginTop: -34 * s }} accessibilityLabel={`Гряда ${u.index + 1}: ${u.letters.join(', ')}`}>
-                <Hill color={color} height={36 * s} flip={u.index % 2 === 1} />
-                <View style={{ height: PREVIEW * s, backgroundColor: color, flexDirection: 'row', justifyContent: 'center', gap: 16 * s, paddingTop: 6 * s }}>
-                  {u.letters.map((l) => <Text key={l} style={{ fontFamily: F.bold, fontSize: 50 * s, lineHeight: 62 * s, color: C.ink, opacity: 0.45 }}>{l}</Text>)}
-                </View>
-              </View>
-            );
-          }
-          return <UnitBand key={u.index} unit={u} width={width} levels={u.nodes.map((n) => levelOf(state, n))} opened={u.nodes.map((n) => isOpen(state, n))} current={cur?.id} onOpen={onOpen} onLocked={locked} />;
+        {Array.from({ length: last + 1 }, (_, u) => {
+          if (u !== cur.unit && !unfolded.includes(u)) return <Folded key={u} unit={u} passed={u < cur.unit} onPress={() => setUnfolded([...unfolded, u])} />;
+          const { nodes } = unitAt(u);
+          return <UnitBand key={u} unit={u} width={width} levels={nodes.map((n) => levelOf(state, n))} opened={nodes.map((n) => isOpen(state, n, cur))} current={cur.id} onOpen={onOpen} onLocked={locked} />;
         })}
-        <View style={{ marginTop: -34 * s }}>
-          <Hill color={C.leaf} height={36 * s} />
-          <View style={{ backgroundColor: C.leaf, alignItems: 'center', paddingTop: 10 * s, paddingBottom: 30 * s, gap: 10 }}>
-            <Art xml={SUNFLOWER} box="0 0 100 160" width={90 * s} />
-            <Text style={{ fontFamily: F.bold, fontSize: 26 * s, lineHeight: 34 * s, color: C.milk, textAlign: 'center' }}>{cur ? 'Вся азбука' : 'Вся азбука выросла!'}</Text>
-          </View>
-        </View>
       </ScrollView>
     </View>
   );

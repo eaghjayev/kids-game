@@ -1,9 +1,9 @@
-import { useEffect, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { GameKind } from '../progress/lessons';
 import { berry, CATERPILLAR_HEAD, CLOUD, CROW, CROW_BOX, HOME_SCALES, JAR_BACK, JAR_LID, SUNFLOWER } from '../art/characters';
-import { say } from '../audio';
+
 import { C, F } from '../theme';
 import { Art, Hedgehog, Hill, Pic } from '../ui/Art';
 import { useScale } from '../ui/scale';
@@ -31,10 +31,9 @@ function Row({ id, title, color, text = C.ink, flip, children, height = 148, onO
 export function GamesScreen({ onOpen }: { onOpen: (p: GameKind) => void }) {
   const { s, width } = useScale();
   const inset = useSafeAreaInsets();
-  useEffect(() => say('Во что поиграем?'), []);
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.sun }}>
+    <View style={{ flex: 1, backgroundColor: C.lime }}>
       <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
         <View style={{ backgroundColor: C.sun, paddingTop: inset.top + 14 * s }}>
           <Text accessibilityRole="header" style={{ marginHorizontal: Math.max(22, (width - 620) / 2), fontFamily: F.bold, fontSize: 44 * s, lineHeight: 52 * s, color: C.ink }}>Игры</Text>
@@ -85,10 +84,17 @@ export function GamesScreen({ onOpen }: { onOpen: (p: GameKind) => void }) {
           <Art xml={CROW} box={CROW_BOX} width={132 * s} />
           <View style={{ position: 'absolute', right: 6 * s, bottom: 22 * s, flexDirection: 'row' }}><Pic name="яблоко" size={36 * s} /><Pic name="яблоко" size={36 * s} /></View>
         </Row>
-        <Row onOpen={onOpen} id="first" title="Первая буква" color={C.sun}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * s }}>
-            <Pic name="арбуз" size={84 * s} />
-            <View style={{ width: 56 * s, height: 56 * s, borderRadius: 16 * s, backgroundColor: C.milk, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontFamily: F.bold, fontSize: 36 * s, lineHeight: 44 * s, color: C.ink }}>А</Text></View>
+        <Row onOpen={onOpen} id="syllables" title="Паровоз из слогов" color={C.sky}>
+          <View style={{ flexDirection: 'row', gap: 6 * s }}>
+            {['ЛУ', 'НА'].map((l, i) => (
+              <View key={l} style={{ width: 74 * s, height: 58 * s, borderRadius: 14 * s, backgroundColor: i ? C.leafDeep : C.tomato, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontFamily: F.bold, fontSize: 32 * s, lineHeight: 40 * s, color: C.milk }}>{l}</Text></View>
+            ))}
+          </View>
+        </Row>
+        <Row onOpen={onOpen} id="read" title="Читаем слова" color={C.lime} flip>
+          <View style={{ alignItems: 'center' }}>
+            <Pic name="кольцо" size={70 * s} />
+            <Text style={{ fontFamily: F.bold, fontSize: 26 * s, lineHeight: 32 * s, color: C.ink }}>КОЛЬЦО</Text>
           </View>
         </Row>
       </ScrollView>
