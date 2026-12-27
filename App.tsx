@@ -12,7 +12,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { initAudio } from './src/audio';
 import { homeTask } from './src/data/home';
 import { dayKey } from './src/progress/days';
-import { LEVELS, buildExtra, buildFree, buildLesson, buildWatering, traceStep, type GameKind, type PathNode, type Station, type Step } from './src/progress/lessons';
+import { isLastLevel, buildExtra, buildFree, buildLesson, buildWatering, traceStep, type GameKind, type PathNode, type Station, type Step } from './src/progress/lessons';
 import { GamesScreen } from './src/screens/Games';
 import { GardenScreen } from './src/screens/Garden';
 import { HeroScreen } from './src/screens/Hero';
@@ -20,7 +20,7 @@ import { Lesson } from './src/screens/Lesson';
 import { Parents } from './src/screens/Parents';
 import { PathScreen } from './src/screens/Path';
 import { BasketScreen, ExtraScreen, RewardScreen } from './src/screens/Reward';
-import { closeLetter, finishLesson, getState, giftOf, knownChars, levelOf, loadState, openBasket, setState, settleLetter, thirsty, type Reward } from './src/store';
+import { closeLetter, finishLesson, getState, giftOf, knownChars, levelOf, loadState, openBasket, passedLetters, setState, settleLetter, thirsty, type Reward } from './src/store';
 import { ND } from './src/ui/Art';
 import { Tabs, type Tab } from './src/ui/Tabs';
 
@@ -39,8 +39,9 @@ type Scene =
 function stepsFor(source: Source): Step[] {
   const s = getState();
   const known = knownChars(s);
+  if (source.from === 'path' && source.node.station.topic === 'blend') return buildLesson(source.node, passedLetters(s), [], Math.min(2, levelOf(s, source.node)));
   if (source.from === 'path') return buildLesson(source.node, known, thirsty(s), Math.min(2, levelOf(s, source.node)));
-  if (source.from === 'game') return buildFree(source.game, known, s.max);
+  if (source.from === 'game') return buildFree(source.game, source.game === 'syllables' || source.game === 'read' ? passedLetters(s) : known, s.max);
   if (source.from === 'extra') return buildExtra(source.char, known);
   if (source.from === 'water') return buildWatering(thirsty(s), known);
   return [traceStep(source.char)];
@@ -90,7 +91,7 @@ export default function App() {
     if (source.from === 'extra') settleLetter(source.char);
     const s = getState();
     const node = source.from === 'path' ? source.node : undefined;
-    const station = node?.level === LEVELS && !levelOf(s, node) ? node.station : undefined;
+    const station = node && isLastLevel(node) && !levelOf(s, node) ? node.station : undefined;
     const before = s.suns;
     if (station?.char) closeLetter(station.char);
     const reward = finishLesson({ node, mistakes, free: source.from === 'game' });

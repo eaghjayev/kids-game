@@ -2,7 +2,8 @@ import { type ReactNode } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { GameKind } from '../progress/lessons';
+import { gameReady, type GameKind } from '../progress/lessons';
+import { passedLetters, useStore } from '../store';
 import { berry, CATERPILLAR_HEAD, CLOUD, CROW, CROW_BOX, HOME_SCALES, JAR_BACK, JAR_LID, SUNFLOWER } from '../art/characters';
 
 import { C, F } from '../theme';
@@ -32,6 +33,8 @@ function Row({ id, title, color, text = C.ink, flip, children, height = 148, onO
 export function GamesScreen({ onOpen }: { onOpen: (p: GameKind) => void }) {
   const { s, width } = useScale();
   const inset = useSafeAreaInsets();
+  // Слоги и чтение появляются, когда для них хватает пройденных букв
+  const passed = passedLetters(useStore());
 
   return (
     <View style={{ flex: 1, backgroundColor: C.lime }}>
@@ -126,6 +129,7 @@ export function GamesScreen({ onOpen }: { onOpen: (p: GameKind) => void }) {
             ))}
           </View>
         </Row>
+        {gameReady('syllables', passed) ? (
         <Row onOpen={onOpen} id="syllables" title="Паровоз из слогов" color={C.sky}>
           <View style={{ flexDirection: 'row', gap: 6 * s }}>
             {['ЛУ', 'НА'].map((l, i) => (
@@ -133,12 +137,15 @@ export function GamesScreen({ onOpen }: { onOpen: (p: GameKind) => void }) {
             ))}
           </View>
         </Row>
+        ) : null}
+        {gameReady('read', passed) ? (
         <Row onOpen={onOpen} id="read" title="Читаем слова" color={C.lime} flip>
           <View style={{ alignItems: 'center' }}>
             <Pic name="кольцо" size={70 * s} />
             <Text style={{ fontFamily: F.bold, fontSize: 26 * s, lineHeight: 32 * s, color: C.ink }}>КОЛЬЦО</Text>
           </View>
         </Row>
+        ) : null}
       </ScrollView>
     </View>
   );

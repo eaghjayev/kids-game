@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 import { GIFTS, type Gift, type Slot } from './art/outfits';
 import { dayKey, gap } from './progress/days';
-import { LEVELS, ORDER, orderOf, unitAt, type PathNode } from './progress/lessons';
+import { LEVELS, ORDER, STATIONS, orderOf, unitAt, type PathNode } from './progress/lessons';
 
 /** Сила буквы: чем больше, тем реже её нужно повторять */
 type Strength = { s: number; day: string };
@@ -149,6 +149,10 @@ export const isOpen = (s: State, node: PathNode, cur = currentNode(s)) => node.u
 
 /** Знакомые буквы: посаженные и все с пройденных гряд */
 export const knownChars = (s: State = state) => [...new Set([...ORDER.slice(0, s.startUnit).join(''), ...s.planted])];
+
+/** Буквы, пройденные до конца: все пять ступенек. Ряды, которые взрослый отметил знакомыми, тоже считаются. */
+export const passedLetters = (s: State = state) =>
+  [...ORDER.join('')].filter((c, i) => i < s.startUnit * STATIONS || Array.from({ length: LEVELS }, (_, k) => s.levels[`${c}${k + 1}`]).every(Boolean));
 
 export const lessonsToday = (s: State = state) => (s.today.day === dayKey() ? s.today.lessons : 0);
 

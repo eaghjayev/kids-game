@@ -7,7 +7,7 @@ import { BASKET, SUN, WATER } from '../art/outfits';
 import { sfx } from '../audio';
 import { wordsWith } from '../data/words';
 import { streakOf } from '../progress/days';
-import { ENDLESS_FROM, LEVELS, STATIONS, unitAt, type PathNode, type Station } from '../progress/lessons';
+import { EARLY_LEVELS, ENDLESS_FROM, LEVELS, STATIONS, unitAt, type PathNode, type Station } from '../progress/lessons';
 import { currentNode, isOpen, lessonsToday, levelOf, useStore } from '../store';
 import { C, F } from '../theme';
 import { Art, Hedgehog, Hill, ND, Pic, PopIn } from '../ui/Art';
@@ -66,7 +66,7 @@ function mix(a: string, b: string, part: number): string {
 }
 
 const STAGES = ['Знакомство', 'В начале слова', 'В середине и в конце', 'Пишу сам', 'Вспоминаю'];
-const titleOf = (n: PathNode) => (n.kind === 'basket' ? 'Корзинка' : `${n.station.char ? `Буква ${n.station.char}: ${STAGES[n.level - 1]}` : n.station.topic === 'family' ? `Слоги ${n.station.label}` : `Этап ${n.station.id.slice(1, -1)}`}, ступенька ${n.level}`);
+const titleOf = (n: PathNode) => (n.kind === 'basket' ? 'Корзинка' : `${n.station.char ? `Буква ${n.station.char}: ${STAGES[n.level - 1]}` : n.station.topic === 'family' || n.station.topic === 'blend' ? `Слоги ${n.station.label}` : `Этап ${n.station.id.slice(1, -1)}`}, ступенька ${n.level}`);
 
 /** Что ждёт на ступеньке: сама буква, её место в слове, письмо, повторение */
 function Sign({ node, color }: { node: PathNode; color: string }) {
@@ -89,7 +89,9 @@ function Sign({ node, color }: { node: PathNode; color: string }) {
 const STEP = 98;
 const STATION = 214;
 const BLOCK = STATION + LEVELS * STEP;
-const UNIT = STATIONS * BLOCK + 176;
+/** В гряде азбуки после трёх букв идёт ещё короткая станция слогов */
+const stationsHeight = (unit: number) => STATIONS * BLOCK + (unitAt(unit).stations.length > STATIONS ? STATION + EARLY_LEVELS * STEP : 0);
+const heightOf = (unit: number) => stationsHeight(unit) + 176;
 const PREVIEW = 118;
 const CRUMB = 118;
 
@@ -139,7 +141,7 @@ function StationBed({ station, sky, done, open }: { station: Station; sky: strin
 const skyOf = (unit: number) => SKIES[unit % SKIES.length]!;
 const bend = (n: PathNode) => (n.kind === 'basket' ? 0 : [0.45, 0.95, 0.55, -0.3, -0.85][n.level - 1]! * ((n.unit * STATIONS + Math.floor(n.pos / LEVELS)) % 2 ? -1 : 1));
 /** Верх ступеньки внутри гряды */
-const topOf = (n: PathNode) => (n.kind === 'basket' ? STATIONS * BLOCK + 6 : Math.floor(n.pos / LEVELS) * BLOCK + STATION - 14 + (n.level - 1) * STEP);
+const topOf = (n: PathNode) => (n.kind === 'basket' ? stationsHeight(n.unit) + 6 : Math.floor(n.pos / LEVELS) * BLOCK + STATION - 14 + (n.level - 1) * STEP);
 
 type UnitProps = { unit: number; levels: number[]; opened: boolean[]; current?: string; width: number; onOpen: (n: PathNode) => void; onLocked: () => void };
 
@@ -159,7 +161,7 @@ const UnitBand = memo(function UnitBand({ unit, levels, opened, current, width, 
     const [ax, ay] = dots[i - 1]!;
     return `C${ax} ${(ay + py) / 2} ${px} ${(ay + py) / 2} ${px} ${py}`;
   }).join('');
-  const height = UNIT * s;
+  const height = heightOf(unit) * s;
   return (
     <View style={{ marginTop: -34 * s }}>
       <Hill color={color} height={36 * s} flip={unit % 2 === 1} />
@@ -169,7 +171,7 @@ const UnitBand = memo(function UnitBand({ unit, levels, opened, current, width, 
         </Svg>
         {stations.map((st, i) => (
           <View key={st.id} style={{ position: 'absolute', top: (i * BLOCK + 20) * s, left: 0, right: 0, pointerEvents: 'none' }}>
-            <StationBed station={st} sky={color} open={opened[i * LEVELS]!} done={levels.slice(i * LEVELS, (i + 1) * LEVELS).every((l) => l > 0)} />
+            <StationBed station={st} sky={color} open={opened[i * LEVELS]!} done={nodes.every((n, k) => n.kind === 'basket' || n.station !== st || levels[k]! > 0)} />
           </View>
         ))}
         {nodes.map((n, i) => {
@@ -200,7 +202,7 @@ function Folded({ unit, passed, onPress }: { unit: number; passed: boolean; onPr
   const { stations } = unitAt(unit);
   return (
     <View style={{ marginTop: -34 * s }}>
-      <Press label={`Гряда ${unit + 1}${stations[0]!.char ? `: ${stations.map((x) => x.char).join(', ')}` : ''}${passed ? ', пройдена, открыть' : ', впереди'}`} disabled={!passed} onPress={onPress}>
+      <Press label={`Гряда ${unit + 1}${stations[0]!.char ? `: ${stations.map((x) => x.label).join(', ')}` : ''}${passed ? ', пройдена, открыть' : ', впереди'}`} disabled={!passed} onPress={onPress}>
         <Hill color={color} height={36 * s} flip={unit % 2 === 1} />
         <View style={{ height: PREVIEW * s, backgroundColor: color, flexDirection: 'row', justifyContent: 'center', gap: 22 * s, paddingTop: 2 * s }}>
           {stations.map((st) => (
@@ -220,7 +222,7 @@ function Folded({ unit, passed, onPress }: { unit: number; passed: boolean; onPr
 /** Сколько бесконечных гряд видно впереди */
 const AHEAD = 3;
 
-/** Тропинка: 33 буквы по пять ступенек, а дальше слоги, слова, счёт и чтение без конца */
+/** Тропинка: 33 буквы по пять ступенек и слоги из пройденных букв, а дальше слова, счёт и чтение без конца */
 export function PathScreen({ onOpen, onParents }: { onOpen: (n: PathNode) => void; onParents: () => void }) {
   const { s, width } = useScale();
   const state = useStore();
@@ -232,7 +234,7 @@ export function PathScreen({ onOpen, onParents }: { onOpen: (n: PathNode) => voi
 
   const toCurrent = (animated: boolean) => {
     let top = 34 * s;
-    for (let u = 0; u < cur.unit; u++) top += ((unfolded.includes(u) ? UNIT : PREVIEW) + 2) * s;
+    for (let u = 0; u < cur.unit; u++) top += ((unfolded.includes(u) ? heightOf(u) : PREVIEW) + 2) * s;
     scroll.current?.scrollTo({ y: Math.max(0, top + topOf(cur) * s - view * (cur.level === 1 ? 0.5 : 0.36)), animated });
   };
   useEffect(() => {

@@ -42,7 +42,7 @@ export type Step =
   | { kind: 'pattern'; items: PictureName[]; holes: number; options: PictureName[] };
 
 /** letter — станция с буквой, family — станция раздела «Слоги», остальные — станции бесконечной части */
-export type Topic = 'letter' | 'family' | 'syllables' | 'words' | 'math' | 'phrases';
+export type Topic = 'letter' | 'family' | 'syllables' | 'words' | 'math' | 'phrases' | 'blend';
 export type Station = { id: string; unit: number; topic: Topic; label: string; char?: string; digit?: string };
 export type PathNode = { id: string; unit: number; pos: number; kind: 'lesson' | 'basket'; level: number; station: Station };
 export type Unit = { index: number; stations: Station[]; nodes: PathNode[] };
@@ -76,8 +76,6 @@ export const ENDLESS_FROM = LETTER_UNITS + SYLLABLE_UNITS;
 /** Пять ступенек от буквы до буквы */
 export const LEVELS = 5;
 export const STATIONS = 3;
-/** Уроков в гряде: три станции по пять ступенек и корзинка */
-export const UNIT_NODES = STATIONS * LEVELS + 1;
 
 const DIGIT_ORDER = '1234567890';
 const TOPICS: Topic[] = ['syllables', 'words', 'math', 'phrases'];
@@ -104,6 +102,16 @@ const MATH: MathPlan[] = [
 ];
 const ENDLESS_MATH: MathPlan = { max: 10, kinds: ['row', 'plus', 'road', 'shape', 'minus', 'pattern', 'scales', 'more'] };
 
+/**
+ * Станция слогов в конце каждой гряды азбуки: как только из пройденных букв складываются слоги, ребёнок их и учит.
+ * На первой гряде одни гласные, поэтому там её нет. Подпись — слог с одной из новых букв.
+ */
+const EARLY = ['', 'МА', 'РЫ', 'ЛУ', 'ТИ', 'ЗА', 'ВО', 'ЖЕ', 'ЛЮ', 'ЧА', 'ФО'];
+/** На ней три ступеньки */
+export const EARLY_LEVELS = 3;
+/** Последняя ли это ступенька станции */
+export const isLastLevel = (n: PathNode) => n.kind === 'lesson' && n.level === (n.station.topic === 'blend' ? EARLY_LEVELS : LEVELS);
+
 const cache = new Map<number, Unit>();
 /** Гряда с любым номером. Сначала азбука, потом раздел «Слоги», дальше гряды не кончаются: слоги, слова, счёт и чтение, каждый раз труднее. */
 export function unitAt(index: number): Unit {
@@ -120,17 +128,22 @@ export function unitAt(index: number): Unit {
     }
     const n = (index - ENDLESS_FROM) * STATIONS + i;
     const topic = TOPICS[n % TOPICS.length]!;
-    return { id: `e${n}-`, unit: index, topic, label: { syllables: 'МА', words: 'Аб', math: '12', phrases: 'и', letter: '', family: '' }[topic] };
+    return { id: `e${n}-`, unit: index, topic, label: { syllables: 'МА', words: 'Аб', math: '12', phrases: 'и', letter: '', family: '', blend: '' }[topic] };
   });
   const nodes: PathNode[] = stations.flatMap((station, i) =>
     Array.from({ length: LEVELS }, (_, k) => ({ id: `${station.id}${k + 1}`, unit: index, pos: i * LEVELS + k, kind: 'lesson' as const, level: k + 1, station })),
   );
-  nodes.push({ id: `B${index}`, unit: index, pos: UNIT_NODES - 1, kind: 'basket', level: 0, station: stations[STATIONS - 1]! });
+  if (EARLY[index]) {
+    const station: Station = { id: `y${index}-`, unit: index, topic: 'blend', label: EARLY[index]! };
+    stations.push(station);
+    for (let k = 0; k < EARLY_LEVELS; k++) nodes.push({ id: `${station.id}${k + 1}`, unit: index, pos: nodes.length, kind: 'lesson', level: k + 1, station });
+  }
+  nodes.push({ id: `B${index}`, unit: index, pos: nodes.length, kind: 'basket', level: 0, station: stations[stations.length - 1]! });
   const unit = { index, stations, nodes };
   cache.set(index, unit);
   return unit;
 }
-export const orderOf = (n: PathNode) => n.unit * UNIT_NODES + n.pos;
+export const orderOf = (n: PathNode) => n.unit * 100 + n.pos;
 
 const VOWELS = 'АУОЫИЕЁЯЮЭ';
 const ALL = LETTERS.map((l) => l.char);
@@ -438,6 +451,7 @@ function recall(char: string, known: string[], kinds: string[]): Step {
  * hard — который раз ребёнок проходит этот урок (0, 1, 2).
  */
 export function buildLesson(node: PathNode, known: string[], weak: string[], hard = 0): Step[] {
+  if (node.station.topic === 'blend') return buildEarly(node, known, hard);
   if (node.station.topic === 'family') return buildSyllables(node, hard);
   if (node.station.topic !== 'letter') return buildEndless(node, hard);
   const char = node.station.char!;
@@ -584,10 +598,59 @@ export function buildWatering(weak: string[], known: string[]): Step[] {
   return steps.slice(0, 7);
 }
 
+/** Слова, которые целиком сложены из пройденных букв */
+export const wordsOf = (passed: string[]) => WORDS.filter((w) => w.upper.length > 1 && [...w.upper].every((c) => passed.includes(c)));
+/** Паровоз только из пройденных букв: и само слово, и лишние вагоны */
+function passedTrain(passed: string[], used: string[], guide: boolean): Step | null {
+  const list = wordsOf(passed).filter((w) => w.syllables.length === 2 && !used.includes(w.text));
+  if (!list.length) return null;
+  const w = pick(list);
+  used.push(w.text);
+  const extra = shuffle(syllablesOf(passed)).filter((x) => !w.syllables.includes(x)).slice(0, 2);
+  return { kind: 'syllables', word: w.text, guide, tiles: shuffle([...w.syllables, ...extra]) };
+}
+/**
+ * Слоги посреди азбуки. passed — только пройденные до конца буквы: ни в слогах, ни в словах, ни среди неверных
+ * вариантов других букв быть не может. fresh — новые буквы этой гряды, слоги с ними идут первыми.
+ */
+function earlySteps(passed: string[], fresh: string[], level: number, hard: number): Step[] {
+  const all = shuffle(syllablesOf(passed));
+  const direct = (x: string) => x.length === 2 && !VOWELS.includes(x[0]!);
+  const isNew = (x: string) => [...x].some((c) => fresh.includes(c));
+  // На первой ступеньке только прямые слоги (МА), они легче; дальше и обратные (АМ), и закрытые
+  const rank = (x: string) => (isNew(x) ? 0 : 2) + (level === 1 && !direct(x) ? 1 : 0) + (x.length > 2 ? 4 : 0);
+  const pool = [...all].sort((x, y) => rank(x) - rank(y));
+  const [a, b, c, d] = pool as [string, string, string, string];
+  const used: string[] = [];
+  const read = () => {
+    const w = pick(wordsOf(passed).filter((x) => x.upper.length <= 5 && !used.includes(x.text)));
+    if (w) used.push(w.text);
+    return w ? readWord(w) : null;
+  };
+  const train = (guide: boolean) => passedTrain(passed, used, guide);
+  if (level === 1) return real([blendStep(a), blendStep(b), sylRain(a, all), blendStep(c), sylRain(b, all), blendStep(d)]);
+  // Слов из первых букв почти нет, поэтому вместо недостающих — ещё слоги
+  if (level === 2) return real([blendStep(a), sylRain(a, all), train(!hard) ?? blendStep(b), sylRain(b, all), read() ?? blendStep(c), sylRain(c, all)]);
+  return real([sylRain(a, all), read() ?? blendStep(a), train(!hard) ?? blendStep(b), sylRain(b, all), read() ?? sylRain(c, all), train(false) ?? blendStep(d)]);
+}
+function buildEarly(node: PathNode, passed: string[], hard: number): Step[] {
+  const steps = earlySteps(passed.filter((c) => ALL.includes(c)), [...ORDER[node.unit]!], node.level, hard);
+  steps.splice(3, 0, mathSteps(MATH[node.unit]!, 1, hard)[0]!);
+  return steps;
+}
+/** Можно ли уже открыть свободную игру: слоги и чтение ждут, пока наберётся достаточно пройденных букв */
+export const gameReady = (game: GameKind, passed: string[]) => (game === 'syllables' ? passed.length >= 2 * STATIONS : game === 'read' ? wordsOf(passed).length >= 5 : true);
+
 export type GameKind = 'trace' | 'build' | 'odd' | 'rain' | 'word' | 'syllables' | 'read' | 'jam' | 'scales' | 'crow' | 'road' | 'more' | 'shape' | 'pattern';
-/** Свободная игра: пять заданий одного вида */
+/** Свободная игра: пять заданий одного вида. Для слогов и чтения known — только пройденные буквы. */
 export function buildFree(game: GameKind, known: string[], max: number): Step[] {
   const letters = known.filter((c) => ALL.includes(c));
+  if (game === 'syllables' || game === 'read') {
+    const seen: string[] = [];
+    if (game === 'read') return shuffle(wordsOf(letters)).slice(0, 5).map(readWord);
+    const trains = real(Array.from({ length: 5 }, () => passedTrain(letters, seen, false)));
+    return trains.length === 5 ? trains : earlySteps(letters, letters, 2, 1).slice(0, 5);
+  }
   const pool = uniq([...shuffle(letters), ...shuffle([...'АОУМСПКН'])]).slice(0, 5);
   const used: string[] = [];
   // Дорожка длиннее других заданий, поэтому прогулок три
@@ -598,8 +661,6 @@ export function buildFree(game: GameKind, known: string[], max: number): Step[] 
     if (game === 'odd') return i % 2 ? fontsStep(c) : oddStep(c);
     if (game === 'rain') return rainStep(c, known);
     if (game === 'word') return holesStep(easy(WORDS.filter((w) => w.upper.length >= 3 && w.upper.length <= 6), letters, used, 12)!, [], i < 2 ? 1 : i < 4 ? 2 : 3, letters);
-    if (game === 'syllables') return syllablesStep(letters, used, undefined, i < 3 ? 2 : 3)!;
-    if (game === 'read') return readStep(letters, used, undefined, 5);
     if (game === 'crow') return mathStep(i % 2 ? 'minus' : 'plus', max);
     return mathStep(game, max);
   });

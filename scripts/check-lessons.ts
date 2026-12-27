@@ -6,7 +6,7 @@ import { difference, partAt, partsOf, SAME } from '../src/data/parts.ts';
 import { PUZZLES } from '../src/data/puzzles.ts';
 import { HOME_LETTERS } from '../src/data/home.ts';
 import { streakOf } from '../src/progress/days.ts';
-import { buildExtra, buildFree, dueFor, FONT_COUNT, LETTER_TASKS, buildLesson, buildWatering, charsOf, ENDLESS_FROM, LETTER_UNITS, ORDER, unitAt, UNIT_NODES, type GameKind, type Step } from '../src/progress/lessons.ts';
+import { buildExtra, buildFree, dueFor, FONT_COUNT, LETTER_TASKS, buildLesson, buildWatering, charsOf, ENDLESS_FROM, LETTER_UNITS, ORDER, unitAt, gameReady, type GameKind, type Step } from '../src/progress/lessons.ts';
 
 const errors = new Set<string>();
 const need = (ok: boolean, text: string) => ok || errors.add(text);
@@ -66,6 +66,12 @@ function check(s: Step, at: string) {
   need(charsOf(s).every((c) => GLYPHS.has(c)), id);
 }
 
+const syl = (s: Step) => (s.kind === 'blend' ? s.a + s.b : s.kind === 'rain' ? s.char : '');
+/** Всё, что в задании нужно прочитать, состоит из пройденных букв */
+function only(s: Step, passed: string[], at: string) {
+  const text = s.kind === 'rain' ? s.char + s.others.join('') : s.kind === 'syllables' ? s.word.toUpperCase() + s.tiles.join('') : s.kind === 'read' ? s.text : syl(s);
+  need([...text].every((c) => passed.includes(c)), `непройденная буква: ${at} ${JSON.stringify(s)}`);
+}
 need([...ORDER.join('')].sort().join() === [...ALL].sort().join(), 'не все буквы на тропинке');
 need(WORDS.every((w) => w.syllables.join('') === w.upper && w.syllables.every((x) => (x.match(/[АУОЫИЕЁЯЮЭ]/g) ?? []).length === 1)), 'слоги');
 const ids = new Set<string>();
@@ -76,7 +82,7 @@ for (let run = 0; run < 60; run++) {
   // 11 гряд азбуки, 4 гряды слогов и ещё 25 бесконечных
   for (let u = 0; u < 40; u++) {
     const unit = unitAt(u);
-    need(unit.nodes.length === UNIT_NODES, 'число уроков');
+    need(unit.nodes.length === (u > 0 && u < LETTER_UNITS ? 19 : 16) && unit.nodes.every((n, i) => n.pos === i), 'число уроков');
     for (const n of unit.nodes) {
       if (!run) { need(!ids.has(n.id), `повтор ${n.id}`); ids.add(n.id); }
       if (n.kind === 'basket') continue;
@@ -84,8 +90,14 @@ for (let run = 0; run < 60; run++) {
       need(steps.length >= 5 && steps.length <= 8, `длина ${n.id}: ${steps.length}`);
       steps.forEach((s) => { check(s, n.id); kinds[s.kind] = (kinds[s.kind] ?? 0) + 1; });
       // В азбуке нет ни слогов, ни чтения: они начинаются после неё
-      if (u < LETTER_UNITS) need(!steps.some((s) => s.kind === 'blend' || s.kind === 'syllables' || s.kind === 'read' || (s.kind === 'rain' && s.char.length > 1)), `слоги в азбуке ${n.id}`);
-      if (u < LETTER_UNITS) {
+      if (n.station.topic === 'blend') {
+        // Станция слогов: ни одной непройденной буквы — ни в заданиях, ни среди неверных вариантов
+        need(known.join('') === ORDER.slice(0, u + 1).join(''), `буквы до слогов ${n.id}`);
+        steps.forEach((s) => only(s, known, n.id));
+        need(steps.filter((s) => ['blend', 'rain', 'syllables', 'read'].includes(s.kind)).length >= 6, `мало слогов ${n.id}`);
+        need(!!syl(steps[0]!) && [...syl(steps[0]!)].some((c) => ORDER[u]!.includes(c)), `нет новой буквы ${n.id}`);
+      } else if (u < LETTER_UNITS) need(!steps.some((s) => s.kind === 'blend' || s.kind === 'syllables' || s.kind === 'read' || (s.kind === 'rain' && s.char.length > 1)), `слоги в азбуке ${n.id}`);
+      if (n.station.topic === 'letter') {
         const c = n.station.char!;
         need(steps.length === LETTER_TASKS, `заданий ${n.id}: ${steps.length}`);
         // На пятой ступеньке возвращаются буквы через 1, 3, 7 и 14 станций
@@ -94,13 +106,15 @@ for (let run = 0; run < 60; run++) {
       if (u >= LETTER_UNITS && u < ENDLESS_FROM && run % 3 === 0) need(steps.filter((s) => s.kind === 'blend' || s.kind === 'syllables' || s.kind === 'read' || s.kind === 'rain' || s.kind === 'word').length >= 5, `мало слогов ${n.id}`);
       total += steps.length;
       // Новые буквы не появляются раньше своей станции
-      if (u < LETTER_UNITS && run % 3 === 0) for (const s of steps) if (s.kind === 'trace' || s.kind === 'blend') need(charsOf(s).every((c) => c === n.station.char || known.includes(c) || /\d/.test(c)), `рано: ${n.id} ${JSON.stringify(s)}`);
+      if (n.station.topic === 'letter' && run % 3 === 0) for (const s of steps) if (s.kind === 'trace' || s.kind === 'blend') need(charsOf(s).every((c) => c === n.station.char || known.includes(c) || /\d/.test(c)), `рано: ${n.id} ${JSON.stringify(s)}`);
       if (n.level === 1 && n.station.char) known.push(n.station.char);
     }
   }
   known.filter((c) => ALL.includes(c)).forEach((c) => buildExtra(c, known).forEach((s) => check(s, 'закрепление')));
   buildWatering(known, known).forEach((s) => check(s, 'полив'));
-  for (const g of ['trace', 'build', 'odd', 'rain', 'word', 'syllables', 'read', 'jam', 'scales', 'crow', 'road', 'more', 'shape', 'pattern'] as GameKind[]) for (const k of [[], known]) {
+  for (const g of ['trace', 'build', 'odd', 'rain', 'word', 'syllables', 'read', 'jam', 'scales', 'crow', 'road', 'more', 'shape', 'pattern'] as GameKind[]) for (const k of [[], ...[2, 3, 4, 7].map((u) => [...ORDER.slice(0, u).join('')]), known]) {
+    if (!gameReady(g, k)) continue;
+    if (g === 'syllables' || g === 'read') buildFree(g, k, 5).forEach((s) => only(s, k, `игра ${g}`));
     const f = buildFree(g, k, run % 2 ? 5 : 10);
     need(f.length === (g === 'road' ? 3 : 5), `свободная ${g}`);
     f.forEach((s) => check(s, g));
