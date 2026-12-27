@@ -13,7 +13,7 @@ import { useScale } from '../ui/scale';
 const WAGONS = [C.tomato, C.skyDeep, C.leafDeep, C.plum];
 
 /** Паровоз: собери слово из слогов-вагонов */
-export function Syllables({ word, tiles, guide, onDone }: StepProps & { word: PictureName; tiles: string[]; guide?: boolean }) {
+export function Syllables({ word, tiles, guide, gaps, onDone }: StepProps & { word: PictureName; tiles: string[]; guide?: boolean; gaps?: number[] }) {
   const { s, width } = useScale();
   const later = useLater();
   const { teach } = useLesson();
@@ -22,8 +22,11 @@ export function Syllables({ word, tiles, guide, onDone }: StepProps & { word: Pi
   const [misses, setMisses] = useState(0);
   const [mood, setMood] = useState<Mood>('happy');
   const mistakes = useRef(0);
-  const at = used.length;
-  const done = at === parts.length;
+  // Какие вагоны заполняет ребёнок; остальные приезжают уже с буквами
+  const holes = gaps ?? parts.map((_, i) => i);
+  const step = used.length;
+  const done = step === holes.length;
+  const at = done ? parts.length : holes[step]!;
 
   const tap = (i: number) => {
     if (done || used.includes(i)) return;
@@ -38,8 +41,8 @@ export function Syllables({ word, tiles, guide, onDone }: StepProps & { word: Pi
     setMisses(0);
     setMood('happy');
     buzz();
-    note(at * 2);
-    if (at + 1 < parts.length) return;
+    note(step * 2);
+    if (step + 1 < holes.length) return;
     setMood('joy');
     sfx('good');
     later(() => onDone(mistakes.current), 1900);
@@ -53,7 +56,7 @@ export function Syllables({ word, tiles, guide, onDone }: StepProps & { word: Pi
   const hint = tiles.findIndex((t, i) => t === parts[at] && !used.includes(i));
 
   return (
-    <Frame sky={C.sky} ground={C.leaf} mood={mood} text="Собери слово из слогов">
+    <Frame sky={C.sky} ground={C.leaf} mood={mood} text={gaps ? 'Какого слога не хватает?' : 'Собери слово из слогов'}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <PopIn style={{ width: 178 * s, height: 178 * s, borderRadius: 89 * s, backgroundColor: C.milk, alignItems: 'center', justifyContent: 'center' }}>
           <View accessibilityLabel={word}><Pic name={word} size={134 * s} /></View>
@@ -61,14 +64,17 @@ export function Syllables({ word, tiles, guide, onDone }: StepProps & { word: Pi
       </View>
       <View style={{ alignItems: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 * s }}>
-          {parts.map((p, i) => (
+          {parts.map((p, i) => {
+            const ready = !holes.includes(i) || holes.indexOf(i) < step;
+            return (
             <View key={i} style={{ width: wagon }}>
-              <View style={{ height: 78 * s, borderRadius: 18 * s, borderWidth: i < at ? 0 : 4, borderStyle: 'dashed', borderColor: i === at ? C.tomatoDeep : C.ink, backgroundColor: i < at ? WAGONS[i % 4] : C.milk, alignItems: 'center', justifyContent: 'center' }}>
-                {i < at ? <PopIn from={-50 * s}><Text style={{ fontFamily: F.bold, fontSize: font(p), lineHeight: font(p) * 1.25, color: C.milk }}>{p}</Text></PopIn> : guide ? <Text style={{ fontFamily: F.bold, fontSize: font(p), lineHeight: font(p) * 1.25, color: C.ink, opacity: 0.24 }}>{p}</Text> : null}
+              <View style={{ height: 78 * s, borderRadius: 18 * s, borderWidth: ready ? 0 : 4, borderStyle: 'dashed', borderColor: i === at ? C.tomatoDeep : C.ink, backgroundColor: ready ? WAGONS[i % 4] : C.milk, alignItems: 'center', justifyContent: 'center' }}>
+                {ready ? <PopIn from={-50 * s}><Text style={{ fontFamily: F.bold, fontSize: font(p), lineHeight: font(p) * 1.25, color: C.milk }}>{p}</Text></PopIn> : guide ? <Text style={{ fontFamily: F.bold, fontSize: font(p), lineHeight: font(p) * 1.25, color: C.ink, opacity: 0.24 }}>{p}</Text> : null}
               </View>
               <View style={{ flexDirection: 'row', justifyContent: 'space-evenly', marginTop: -6 * s }}>{[0, 1].map(wheel)}</View>
             </View>
-          ))}
+            );
+          })}
           <View style={{ width: engine }}>
             <View style={{ width: 18 * s, height: 26 * s, marginLeft: 30 * s, backgroundColor: C.ink, borderTopLeftRadius: 6, borderTopRightRadius: 6 }} />
             <View style={{ height: 62 * s, borderTopLeftRadius: 14 * s, borderTopRightRadius: 28 * s, borderBottomRightRadius: 10 * s, borderBottomLeftRadius: 6 * s, backgroundColor: C.sun, padding: 9 * s }}><View style={{ width: 18 * s, height: 20 * s, borderRadius: 5, backgroundColor: C.milk }} /></View>

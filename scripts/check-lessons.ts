@@ -3,9 +3,8 @@
 import { DIGITS, GLYPHS, LETTERS } from '../src/data/letters.ts';
 import { WORD, WORDS } from '../src/data/words.ts';
 import { streakOf } from '../src/progress/days.ts';
-import { buildFree, buildLesson, buildWatering, charsOf, LETTER_UNITS, ORDER, unitAt, UNIT_NODES, type GameKind, type Step } from '../src/progress/lessons.ts';
+import { buildFree, buildLesson, buildWatering, charsOf, ENDLESS_FROM, LETTER_UNITS, ORDER, unitAt, UNIT_NODES, type GameKind, type Step } from '../src/progress/lessons.ts';
 
-let knownNow: string[] = [];
 const errors = new Set<string>();
 const need = (ok: boolean, text: string) => ok || errors.add(text);
 const ALL = LETTERS.map((l) => l.char);
@@ -28,10 +27,9 @@ function check(s: Step, at: string) {
   if (s.kind === 'blend') need(s.a.length === 1 && s.b.length >= 1 && s.b.length <= 2, id);
   if (s.kind === 'syllables') {
     const parts = WORD.get(s.word)!.syllables;
-    need(parts.length >= 2 && parts.every((p) => s.tiles.includes(p)) && s.tiles.length > parts.length && s.tiles.length <= 6, id);
+    need(parts.length >= 2 && (s.gaps ?? parts.map((_, i) => i)).every((i) => s.tiles.includes(parts[i]!)) && s.tiles.length > (s.gaps ?? parts).length && s.tiles.length <= 6, id);
   }
   if (s.kind === 'read') need(s.options.length === 3 && s.options.filter((o) => o.join() === s.answer.join()).length === 1 && s.options.every((o) => distinct(o) && o.every((w) => WORD.has(w))) && distinct(s.options), id);
-  if (s.kind === 'read' && /^[А-ЯЁ]\d/.test(at)) need([...new Set(s.text)].filter((c) => !knownNow.includes(c)).length <= 1, `рано читать ${id}`);
   if (s.kind === 'jam') need(s.goal >= 1 && s.goal <= 10, id);
   if (s.kind === 'scales') need(s.start >= 0 && s.start < s.left && s.left <= 10, id);
   if (s.kind === 'row') need(s.options.length === 3 && distinct(s.options) && s.options.includes(s.numbers[s.hole]!) && s.numbers.every((n) => n > 0 && n <= 100) && s.options.filter((o) => s.numbers.includes(o)).length === 1, id);
@@ -49,7 +47,7 @@ const kinds: Record<string, number> = {};
 let total = 0;
 for (let run = 0; run < 60; run++) {
   const known: string[] = [];
-  // 11 гряд азбуки и ещё 29 бесконечных
+  // 11 гряд азбуки, 4 гряды слогов и ещё 25 бесконечных
   for (let u = 0; u < 40; u++) {
     const unit = unitAt(u);
     need(unit.nodes.length === UNIT_NODES, 'число уроков');
@@ -58,9 +56,10 @@ for (let run = 0; run < 60; run++) {
       if (n.kind === 'basket') continue;
       const steps = buildLesson(n, known, known.slice(0, 3), run % 3);
       need(steps.length >= 5 && steps.length <= 8, `длина ${n.id}: ${steps.length}`);
-      knownNow = n.station.char ? [...known, n.station.char] : ALL;
       steps.forEach((s) => { check(s, n.id); kinds[s.kind] = (kinds[s.kind] ?? 0) + 1; });
-      // На ступеньке 2 буква должна встретиться во всех местах, где она вообще бывает
+      // В азбуке нет ни слогов, ни чтения: они начинаются после неё
+      if (u < LETTER_UNITS) need(!steps.some((s) => s.kind === 'blend' || s.kind === 'syllables' || s.kind === 'read' || (s.kind === 'rain' && s.char.length > 1)), `слоги в азбуке ${n.id}`);
+      if (u >= LETTER_UNITS && u < ENDLESS_FROM && run % 3 === 0) need(steps.filter((s) => s.kind === 'blend' || s.kind === 'syllables' || s.kind === 'read' || s.kind === 'rain' || s.kind === 'word').length >= 5, `мало слогов ${n.id}`);
       total += steps.length;
       // Новые буквы не появляются раньше своей станции
       if (u < LETTER_UNITS && run % 3 === 0) for (const s of steps) if (s.kind === 'trace' || s.kind === 'blend') need(charsOf(s).every((c) => c === n.station.char || known.includes(c) || /\d/.test(c)), `рано: ${n.id} ${JSON.stringify(s)}`);

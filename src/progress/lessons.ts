@@ -17,15 +17,15 @@ export type Step =
   | { kind: 'pairs'; chars: string[] }
   | { kind: 'word'; word: PictureName; holes: number[]; leaves: string[]; guide?: boolean }
   | { kind: 'blend'; a: string; b: string }
-  | { kind: 'syllables'; word: PictureName; tiles: string[]; guide?: boolean }
+  | { kind: 'syllables'; word: PictureName; tiles: string[]; guide?: boolean; /** Какие вагоны пустые; если не указано — все */ gaps?: number[] }
   | { kind: 'read'; text: string; answer: PictureName[]; options: PictureName[][] }
   | { kind: 'jam'; goal: number; jam: number }
   | { kind: 'scales'; left: number; start: number; good: number }
   | { kind: 'crow'; plus: boolean; a: number; b: number; options: number[] }
   | { kind: 'row'; numbers: number[]; hole: number; options: number[] };
 
-/** letter — станция с буквой, остальные — станции бесконечной части */
-export type Topic = 'letter' | 'syllables' | 'words' | 'math' | 'phrases';
+/** letter — станция с буквой, family — станция раздела «Слоги», остальные — станции бесконечной части */
+export type Topic = 'letter' | 'family' | 'syllables' | 'words' | 'math' | 'phrases';
 export type Station = { id: string; unit: number; topic: Topic; label: string; char?: string; digit?: string };
 export type PathNode = { id: string; unit: number; pos: number; kind: 'lesson' | 'basket'; level: number; station: Station };
 export type Unit = { index: number; stations: Station[]; nodes: PathNode[] };
@@ -33,6 +33,29 @@ export type Unit = { index: number; stations: Station[]; nodes: PathNode[] };
 /** Порядок букв близок к букварю: сначала гласные и звуки, которые легко тянуть, трудные знаки в конце. */
 export const ORDER = ['АУО', 'МСХ', 'РШЫ', 'ЛНК', 'ТИП', 'ЗЙГ', 'ВДБ', 'ЖЕЬ', 'ЯЮЁ', 'ЧЭЦ', 'ФЩЪ'];
 export const LETTER_UNITS = ORDER.length;
+/**
+ * Раздел «Слоги» идёт отдельно, когда все буквы уже знакомы. Сначала слоги «согласная + гласная», по одной гласной
+ * на станцию, потом обратные и закрытые, и только в конце слова целиком.
+ */
+type Family = { label: string; fits?: (syl: string) => boolean; words?: 'two' | 'read' | 'three' };
+const open = (vowels: string) => (x: string) => x.length === 2 && vowels.includes(x[1]!) && !'АУОЫИЕЁЯЮЭ'.includes(x[0]!);
+const FAMILIES: Family[] = [
+  { label: 'МА', fits: open('А') },
+  { label: 'НО', fits: open('О') },
+  { label: 'БУ', fits: open('У') },
+  { label: 'РЫ', fits: open('Ы') },
+  { label: 'ДИ', fits: open('И') },
+  { label: 'ВЕ', fits: open('ЕЁ') },
+  { label: 'НЯ', fits: open('ЯЮ') },
+  { label: 'АР', fits: (x) => x.length === 2 && 'АУОЫИЕЁЯЮЭ'.includes(x[0]!) && x !== 'АУ' && x !== 'УА' },
+  { label: 'АЛЬ', fits: (x) => x.length === 3 },
+  { label: 'ЮБ-КА', words: 'two' },
+  { label: 'ДОМ', words: 'read' },
+  { label: 'А-НА-НАС', words: 'three' },
+];
+export const SYLLABLE_UNITS = FAMILIES.length / 3;
+/** С этой гряды начинается бесконечная часть */
+export const ENDLESS_FROM = LETTER_UNITS + SYLLABLE_UNITS;
 /** Пять ступенек от буквы до буквы */
 export const LEVELS = 5;
 export const STATIONS = 3;
@@ -61,7 +84,7 @@ const MATH: MathPlan[] = [
 const ENDLESS_MATH: MathPlan = { max: 10, kinds: ['row', 'plus', 'scales', 'row', 'minus', 'jam'] };
 
 const cache = new Map<number, Unit>();
-/** Гряда с любым номером. После азбуки гряды не кончаются: слоги, слова, счёт и чтение, каждый раз труднее. */
+/** Гряда с любым номером. Сначала азбука, потом раздел «Слоги», дальше гряды не кончаются: слоги, слова, счёт и чтение, каждый раз труднее. */
 export function unitAt(index: number): Unit {
   const old = cache.get(index);
   if (old) return old;
@@ -70,9 +93,13 @@ export function unitAt(index: number): Unit {
       const char = ORDER[index]![i]!;
       return { id: char, unit: index, topic: 'letter', label: char, char, digit: DIGIT_ORDER[index * STATIONS + i] };
     }
-    const n = (index - LETTER_UNITS) * STATIONS + i;
+    if (index < ENDLESS_FROM) {
+      const n = (index - LETTER_UNITS) * STATIONS + i;
+      return { id: `s${n}-`, unit: index, topic: 'family', label: FAMILIES[n]!.label };
+    }
+    const n = (index - ENDLESS_FROM) * STATIONS + i;
     const topic = TOPICS[n % TOPICS.length]!;
-    return { id: `e${n}-`, unit: index, topic, label: { syllables: 'МА', words: 'Аб', math: '12', phrases: 'и', letter: '' }[topic] };
+    return { id: `e${n}-`, unit: index, topic, label: { syllables: 'МА', words: 'Аб', math: '12', phrases: 'и', letter: '', family: '' }[topic] };
   });
   const nodes: PathNode[] = stations.flatMap((station, i) =>
     Array.from({ length: LEVELS }, (_, k) => ({ id: `${station.id}${k + 1}`, unit: index, pos: i * LEVELS + k, kind: 'lesson' as const, level: k + 1, station })),
@@ -161,7 +188,7 @@ export function orderStep(known: string[], used: string[], char?: string, max = 
 }
 
 /** Сочетания, которых в русском нет или которые звучат иначе, чем пишутся */
-const BAD = new Set(['ЖЫ', 'ШЫ', 'ЧЯ', 'ЩЯ', 'ЧЮ', 'ЩЮ', 'ЦЯ', 'ЦЮ', 'ЦЁ', 'ЖЯ', 'ЖЮ', 'ШЯ', 'ШЮ', 'ЧЫ', 'ЩЫ', 'КЫ', 'ГЫ', 'ХЫ', 'ГЯ', 'ГЮ', 'КЯ', 'КЮ', 'ХЯ', 'ХЮ', 'ХЁ', 'ГЁ', 'ФЫ', 'ХУ', 'ЩЁ', 'ЦЕ', 'ЦИ', 'УЙ']);
+const BAD = new Set(['ЖЫ', 'ШЫ', 'ЧЯ', 'ЩЯ', 'ЧЮ', 'ЩЮ', 'ЦЯ', 'ЦЮ', 'ЦЁ', 'ЖЯ', 'ЖЮ', 'ШЯ', 'ШЮ', 'ЧЫ', 'ЩЫ', 'КЫ', 'ГЫ', 'ХЫ', 'ГЯ', 'ГЮ', 'КЯ', 'КЮ', 'ХЯ', 'ХЮ', 'ХЁ', 'ГЁ', 'ФЫ', 'ХУ', 'ЩЁ', 'ЦЕ', 'ЦИ', 'УЙ', 'ЧО', 'ЩО', 'КЁ', 'ФЮ', 'ЗЮ']);
 const CONSONANTS = 'МСХРШЛНКТПЗГВДБЖЧЦФЩ';
 
 /** Все слоги из знакомых букв; must — буква, которая обязана участвовать */
@@ -170,11 +197,12 @@ export function syllablesOf(known: string[], must?: string): string[] {
   const cons = known.filter((c) => CONSONANTS.includes(c));
   const out: string[] = [];
   for (const c of cons) for (const v of vowels) out.push(c + v);
+  // В конце слога звонкие звучат глухо (ОД читается как ОТ), поэтому их здесь нет
   for (const v of vowels.filter((x) => 'АОУИЕ'.includes(x))) {
-    for (const c of cons) if (!'ЩЦФЖ'.includes(c)) out.push(v + c);
+    for (const c of cons) if ('МСХРШЛНКТПЧ'.includes(c)) out.push(v + c);
     if (known.includes('Й') && v !== 'И') out.push(`${v}Й`);
   }
-  if (known.includes('Ь')) for (const v of vowels.filter((x) => 'АОУЕ'.includes(x))) for (const c of cons.filter((x) => 'ЛНСТРЗ'.includes(x))) out.push(`${v}${c}Ь`);
+  if (known.includes('Ь')) for (const v of vowels.filter((x) => 'АОУЕ'.includes(x))) for (const c of cons.filter((x) => 'ЛНСТР'.includes(x))) out.push(`${v}${c}Ь`);
   if (known.includes('Э')) for (const c of cons.filter((x) => 'ХТМНЛ'.includes(x))) out.push(`Э${c}`);
   if (known.includes('А') && known.includes('У')) out.push('АУ', 'УА');
   return out.filter((x) => !BAD.has(x) && (!must || x.includes(must)));
@@ -212,17 +240,6 @@ function readWord(w: Word): Step {
   const same = shuffle(WORDS.filter((x) => x !== w && x.upper[0] === w.upper[0]));
   const rest = shuffle(WORDS.filter((x) => x !== w && x.upper[0] !== w.upper[0]));
   return { kind: 'read', text: w.upper, answer: [w.text], options: shuffle([[w.text], ...[...same.slice(0, 1), ...rest].slice(0, 2).map((x) => [x.text])]) };
-}
-
-/** Читать даём, только если незнакомых букв не больше одной */
-function readIfKnown(known: string[], used: string[], char: string, max: number): Step | null {
-  const ok = WORDS.filter((w) => w.upper.length >= 2 && w.upper.length <= max && w.upper.includes(char) && [...new Set(w.upper)].filter((c) => !known.includes(c)).length <= 1);
-  const fresh = ok.filter((w) => !used.includes(w.text));
-  const w = pick(fresh);
-  // Одно и то же слово дважды за урок не читаем
-  if (!w) return null;
-  used.push(w.text);
-  return readWord(w);
 }
 
 /** Прочитай «ДОМ И ЛУК» и найди карточку, где есть и то и другое */
@@ -285,6 +302,7 @@ const MIN = 6;
  * hard — который раз ребёнок проходит этот урок (0, 1, 2).
  */
 export function buildLesson(node: PathNode, known: string[], weak: string[], hard = 0): Step[] {
+  if (node.station.topic === 'family') return buildSyllables(node, hard);
   if (node.station.topic !== 'letter') return buildEndless(node, hard);
   const char = node.station.char!;
   const plan = MATH[node.unit]!;
@@ -292,45 +310,92 @@ export function buildLesson(node: PathNode, known: string[], weak: string[], har
   const old = uniq([...weak.filter((c) => ALL.includes(c)), ...shuffle(seen)]).filter((c) => c !== char);
   const used: string[] = [];
   const review = () => (old.length ? (firstStep(old[used.length % old.length]!, seen, hard, used) ?? rainStep(old[0]!, seen, hard)) : null);
-  const sounds = shuffle(syllablesOf(seen, char));
-  const anySound = sounds.length ? sounds : shuffle(syllablesOf(seen));
   const place = (p: Place) => placeStep(char, p, seen, hard, used);
   const find = (p: Place) => findStep(char, p, used);
   // Не каждая буква бывает в начале, в середине и в конце: берём то, что есть
   const spots = PLACES.filter((p) => wordsWith(char, p).length);
+  // Собрать слово по бледному образцу: ребёнок подбирает буквы по форме, читать ещё не нужно
+  const copy = () => {
+    const step = orderStep(seen, used, char, 5);
+    return step.kind === 'word' ? { ...step, guide: true } : step;
+  };
+  const math = () => mathSteps(plan, 1, hard);
   let steps: Step[];
 
+  // Здесь только буквы. Слоги и чтение — в отдельном разделе после азбуки.
   if (node.level === 1) {
     // Знакомимся: пишем букву, ловим её, находим в словах
-    steps = real([traceStep(char, hard), find(spots[0]!), rainStep(char, seen, hard), firstStep(char, seen, hard, used) ?? place(spots[0]!), ...mathSteps(plan, 1, hard), traceStep(char, hard), review()]);
-  } else if (node.level === 2) {
-    // Буква в начале, в середине и в конце слова
-    steps = real(spots.flatMap((p) => [find(p), place(p)]));
-    while (steps.length < MIN) steps.push(...real([find(pick(spots)), place(pick(spots))]));
-    steps = steps.slice(0, 7);
-  } else if (node.level === 3) {
-    // Слоги: сливаем буквы, ловим слог, собираем слово из слогов
-    const [a, b, c] = [0, 1, 2].map((i) => anySound[i % Math.max(1, anySound.length)]);
-    steps = a
-      ? real([blendStep(a), blendStep(b!), sylRain(a, uniq([...anySound, ...syllablesOf(seen)])), syllablesStep(seen, used, char), blendStep(c!), sylRain(b!, uniq([...anySound, ...syllablesOf(seen)])), syllablesStep(seen, used, char)])
-      : real([find('middle'), syllablesStep(seen, used, char), rainStep(char, seen, hard), syllablesStep(seen, used, char), place('middle'), syllablesStep(seen, used, char)]);
-  } else if (node.level === 4) {
-    // Целые слова: читаем и собираем
-    const long = node.unit < 3 ? 4 : 5 + Math.min(1, hard);
-    steps = real([readIfKnown(seen, used, char, long) ?? find(pick(spots)), orderStep(seen, used, char, long), syllablesStep(seen, used, char, node.unit < 4 ? 2 : 3), readIfKnown(seen, used, char, 6) ?? place(pick(spots)), place(pick(spots)), orderStep(seen, used, char, long)]);
+    steps = real([traceStep(char, hard), find(spots[0]!), rainStep(char, seen, hard), firstStep(char, seen, hard, used) ?? place(spots[0]!), ...math(), traceStep(char, hard), review()]);
+  } else if (node.level < LEVELS) {
+    // Ступеньки 2, 3 и 4: буква в начале, в середине и в конце слова
+    const p = PLACES[node.level - 2]!;
+    const n = wordsWith(char, p).length;
+    steps = n
+      ? real([find(p), place(p), rainStep(char, seen, hard), n > 2 ? find(p) : copy(), ...math(), n > 3 ? place(p) : review(), pairsStep([char, ...old])])
+      : // В русском буква здесь не бывает (или нет картинки): закрепляем её по-другому
+        real([traceStep(char, hard), copy(), rainStep(char, seen, hard), find(pick(spots)), ...math(), review(), copy()]);
   } else {
     // Проверка: счёт и всё, что выросло
     const digit = node.station.digit;
-    steps = real([digit ? traceStep(digit, hard) : null, ...mathSteps(plan, digit ? 2 : 3, hard), pairsStep([char, ...old]), a1(anySound), readIfKnown(seen, used, char, 5) ?? find(pick(spots)), review()]);
+    steps = real([digit ? traceStep(digit, hard) : null, ...mathSteps(plan, digit ? 2 : 3, hard), pairsStep([char, ...old]), find(pick(spots)), copy(), review()]);
   }
-  while (steps.length < MIN) steps.push(...real([place(pick(spots)), ...mathSteps(plan, 1, hard)]));
+  while (steps.length < MIN) steps.push(...real([find(pick(spots)), ...math()]));
   return steps.slice(0, 8);
 }
-const a1 = (list: string[]) => (list[0] ? blendStep(list[0]) : null);
+
+/** Поезд, в котором не хватает только вагона с нужным слогом; остальные уже стоят на месте */
+function gapStep(fits: (syl: string) => boolean, used: string[]): Step | null {
+  const at = (w: Word) => w.syllables.findIndex((x, i) => fits(x) || (i >= 0 && x.length === 3 && fits(x.slice(0, 2)) && !'АУОЫИЕЁЯЮЭ'.includes(x[2]!)));
+  const list = WORDS.filter((w) => w.syllables.length === 2 || w.syllables.length === 3).filter((w) => at(w) >= 0);
+  const fresh = list.filter((w) => !used.includes(w.text));
+  const w = pick(fresh.length ? fresh : list);
+  if (!w) return null;
+  used.push(w.text);
+  const gap = at(w);
+  const extra = shuffle(uniq(WORDS.flatMap((x) => (x.syllables.length > 1 ? x.syllables : [])))).filter((x) => !w.syllables.includes(x) && x.length <= 3);
+  return { kind: 'syllables', word: w.text, gaps: [gap], tiles: shuffle([w.syllables[gap]!, ...extra.slice(0, 2)]) };
+}
+
+/** Раздел «Слоги»: одна новая трудность на ступеньку */
+function buildSyllables(node: PathNode, hard: number): Step[] {
+  const family = FAMILIES[Number(node.station.id.slice(1, -1))]!;
+  const { level } = node;
+  const used: string[] = [];
+  const math = () => mathSteps(MATH[LETTER_UNITS - 1]!, 1, hard)[0]!;
+  // Образец на вагонах гаснет к последней ступеньке
+  const train = (guide: boolean, parts = 2): Step | null => {
+    const step = syllablesStep(ALL, used, undefined, parts);
+    return step && step.kind === 'syllables' ? { ...step, guide } : step;
+  };
+
+  if (family.words) {
+    const parts = family.words === 'three' ? 3 : 2;
+    const faint = level < 3 && !hard;
+    if (family.words !== 'read') {
+      return real([train(faint, parts), gapStep(() => true, used), train(faint, parts), math(), train(faint, parts), level > 3 ? readStep(ALL, used, undefined, 4) : gapStep(() => true, used), train(level < 4 && !hard, parts)]);
+    }
+    const size = level < 3 ? 3 : 4;
+    const spell = (): Step => {
+      const step = orderStep(ALL, used, undefined, size);
+      return step.kind === 'word' ? { ...step, guide: faint } : step;
+    };
+    return real([readStep(ALL, used, undefined, size), spell(), readStep(ALL, used, undefined, size), math(), spell(), readStep(ALL, used, undefined, size), level > 3 ? train(false) : spell()]);
+  }
+
+  const all = syllablesOf(ALL);
+  const pool = shuffle(all.filter(family.fits!));
+  const [a, b, c, d] = pool as [string, string, string, string];
+  const gap = () => gapStep(family.fits!, used);
+  if (level === 1) return real([blendStep(a), blendStep(b), blendStep(c), math(), blendStep(a), blendStep(d)]);
+  if (level === 2) return real([blendStep(a), sylRain(a, pool), blendStep(b), sylRain(b, pool), math(), blendStep(c), sylRain(c, pool)]);
+  if (level === 3) return real([blendStep(a), gap(), sylRain(a, pool), gap(), math(), blendStep(b), gap()]);
+  if (level === 4) return real([gap(), train(true), sylRain(a, all), train(true), math(), gap()]);
+  return real([sylRain(a, all), train(true), blendStep(b), gap(), math(), train(!hard)]);
+}
 
 /** Бесконечная часть: темы чередуются, а сложность растёт с каждой новой грядой и ступенькой */
 function buildEndless(node: PathNode, hard: number): Step[] {
-  const tier = node.unit - LETTER_UNITS + hard;
+  const tier = node.unit - ENDLESS_FROM + hard;
   const level = node.level;
   const used: string[] = [];
   const size = Math.min(8, 4 + Math.floor((tier + level) / 3));

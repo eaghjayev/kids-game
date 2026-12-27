@@ -3,7 +3,7 @@ import { ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { int, shuffle } from '../data/russian';
-import { ORDER } from '../progress/lessons';
+import { ENDLESS_FROM, ORDER } from '../progress/lessons';
 import { resetProgress, setState, useStore } from '../store';
 import { C, F } from '../theme';
 import { Press, RoundButton } from '../ui/Press';
@@ -67,10 +67,11 @@ export function Parents({ onHome }: { onHome: () => void }) {
               </View>
             </Row>
             <View style={{ gap: 10 }}>
-              <T>С каких букв начать тропинку</T>
+              <T>С чего начать тропинку</T>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {ORDER.map((row, i) => <Choice key={row} on={state.startUnit === i} title={[...row].join(' ')} onPress={() => setState({ startUnit: i })} />)}
-                <Choice on={state.startUnit === ORDER.length} title="Знает все буквы" onPress={() => setState({ startUnit: ORDER.length })} />
+                <Choice on={state.startUnit === ORDER.length} title="Слоги" onPress={() => setState({ startUnit: ORDER.length })} />
+                <Choice on={state.startUnit === ENDLESS_FROM} title="Чтение" onPress={() => setState({ startUnit: ENDLESS_FROM })} />
               </View>
               <T size={17}>Если ребёнок уже знает первые буквы, выберите ряд подальше. Уроки до него останутся открытыми.</T>
             </View>

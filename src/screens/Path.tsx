@@ -7,7 +7,7 @@ import { BASKET, SUN, WATER } from '../art/outfits';
 import { sfx } from '../audio';
 import { wordsWith } from '../data/words';
 import { streakOf } from '../progress/days';
-import { LETTER_UNITS, LEVELS, STATIONS, unitAt, type PathNode, type Station } from '../progress/lessons';
+import { ENDLESS_FROM, LEVELS, STATIONS, unitAt, type PathNode, type Station } from '../progress/lessons';
 import { currentNode, isOpen, lessonsToday, levelOf, useStore } from '../store';
 import { C, F } from '../theme';
 import { Art, Hedgehog, Hill, ND, Pic, PopIn } from '../ui/Art';
@@ -65,18 +65,21 @@ function mix(a: string, b: string, part: number): string {
   return `rgb(${[0, 1, 2].map((i) => Math.round(at(a, i) * part + at(b, i) * (1 - part))).join(',')})`;
 }
 
-const STAGES = ['Знакомство', 'Буква в словах', 'Слоги', 'Слова', 'Проверка'];
-const titleOf = (n: PathNode) => (n.kind === 'basket' ? 'Корзинка' : `${n.station.char ? `Буква ${n.station.char}: ${STAGES[n.level - 1]}` : `Этап ${n.station.id.slice(1, -1)}`}, ступенька ${n.level}`);
+const STAGES = ['Знакомство', 'В начале слова', 'В середине слова', 'В конце слова', 'Проверка'];
+const titleOf = (n: PathNode) => (n.kind === 'basket' ? 'Корзинка' : `${n.station.char ? `Буква ${n.station.char}: ${STAGES[n.level - 1]}` : n.station.topic === 'family' ? `Слоги ${n.station.label}` : `Этап ${n.station.id.slice(1, -1)}`}, ступенька ${n.level}`);
 
-/** Что ждёт на ступеньке: буква, поиск в словах, слоги, слова, проверка */
+/** Что ждёт на ступеньке: сама буква, её место в слове (начало, середина, конец), проверка */
 function Sign({ node, color }: { node: PathNode; color: string }) {
   const { s } = useScale();
   const text = (t: string, size = 30) => <Text style={{ fontFamily: F.bold, fontSize: size * s, lineHeight: size * 1.24 * s, color }}>{t}</Text>;
   if (!node.station.char) return text(String(node.level));
   if (node.level === 1) return text(node.station.char);
-  if (node.level === 3) return <Pic name="улитка" size={34 * s} />;
-  if (node.level === 4) return <Art xml={CATERPILLAR_HEAD} box="0 0 100 110" width={32 * s} />;
-  return <Pic name={node.level === 2 ? 'очки' : 'тыква'} size={34 * s} />;
+  if (node.level === LEVELS) return <Pic name="тыква" size={34 * s} />;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 * s }}>
+      {[2, 3, 4].map((k) => <View key={k} style={{ width: (k === node.level ? 20 : 11) * s, height: (k === node.level ? 20 : 11) * s, borderRadius: 5 * s, backgroundColor: color, opacity: k === node.level ? 1 : 0.55 }} />)}
+    </View>
+  );
 }
 
 const STEP = 98;
@@ -113,7 +116,9 @@ function StationBed({ station, sky, done, open }: { station: Station; sky: strin
   const { s } = useScale();
   const h = 158 * s;
   const word = station.char ? wordsWith(station.char, 'start')[0] ?? wordsWith(station.char, 'middle')[0] : undefined;
-  const label = (t: string) => <Text style={{ fontFamily: F.bold, fontSize: 96 * s, lineHeight: 118 * s, color: open ? C.milk : 'rgba(255,247,236,0.6)' }}>{t}</Text>;
+  // Длинные подписи («А-НА-НАС») помельче
+  const k = station.label.length > 6 ? 0.42 : station.label.length > 4 ? 0.56 : station.label.length > 2 ? 0.74 : 1;
+  const label = (t: string) => <Text style={{ fontFamily: F.bold, fontSize: 96 * k * s, lineHeight: 118 * k * s, color: open ? C.milk : 'rgba(255,247,236,0.6)' }}>{t}</Text>;
   return (
     <View accessibilityLabel={station.char ? `Буква ${station.char}${done ? ', выросла' : ''}` : undefined} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
       <View style={{ height: h, minWidth: 150 * s, paddingHorizontal: 16 * s, borderRadius: 40 * s, backgroundColor: open ? C.soil : mix(C.soil, sky, 0.45), alignItems: 'center', justifyContent: 'center' }}>
@@ -198,7 +203,7 @@ function Folded({ unit, passed, onPress }: { unit: number; passed: boolean; onPr
             <View key={st.id} style={{ alignItems: 'center', opacity: passed ? 1 : 0.45, minWidth: 64 * s }}>
               {st.topic === 'words' ? <View style={{ marginTop: 6 * s }}><Art xml={CATERPILLAR_HEAD} box="0 0 100 110" width={48 * s} /></View>
                 : st.topic === 'phrases' ? <View style={{ flexDirection: 'row', marginTop: 10 * s }}><Pic name="дом" size={42 * s} /><Pic name="лук" size={42 * s} /></View>
-                : <Text style={{ fontFamily: F.bold, fontSize: 48 * s, lineHeight: 60 * s, color: C.ink }}>{st.label}</Text>}
+                : <Text style={{ fontFamily: F.bold, fontSize: (st.label.length > 4 ? 22 : st.label.length > 2 ? 34 : 48) * s, lineHeight: 60 * s, color: C.ink }}>{st.label}</Text>}
               {passed ? <View style={{ marginTop: -4 * s }}><Pic name="цветок" size={26 * s} /></View> : null}
             </View>
           ))}
@@ -219,7 +224,7 @@ export function PathScreen({ onOpen, onParents }: { onOpen: (n: PathNode) => voi
   const scroll = useRef<ScrollViewInstance>(null);
   const [view, setView] = useState(0);
   const [unfolded, setUnfolded] = useState<number[]>([]);
-  const last = Math.max(LETTER_UNITS - 1, cur.unit) + AHEAD;
+  const last = Math.max(ENDLESS_FROM - 1, cur.unit) + AHEAD;
 
   const toCurrent = (animated: boolean) => {
     let top = 34 * s;
