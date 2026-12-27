@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "Азбука на грядке",
+    "slug": "kids-game",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#FFCB2E",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.eaghjayev.kidsgame",
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "ru",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.eaghjayev.kidsgame",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFCB2E",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFCB2E",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220
+        }
+      ]
+    ]
+  }
+}
