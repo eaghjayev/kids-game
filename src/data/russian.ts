@@ -8,9 +8,6 @@ export function count(n: number, one: string, few: string, many: string): string
 
 export const NUMBER_WORDS = ['ноль', 'один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять', 'десять', 'одиннадцать', 'двенадцать', 'тринадцать'];
 
-const PRAISE = ['Молодец!', 'Вот это да!', 'Отлично!', 'Здорово!', 'Получилось!'];
-export const praise = () => pick(PRAISE);
-
 export const int = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
 export const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
 export function shuffle<T>(list: readonly T[]): T[] {

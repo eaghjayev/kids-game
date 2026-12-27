@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { berry } from '../art/characters';
 import { buzz, sfx } from '../audio';
-import { pick } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, PopIn, useLater, type Mood } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
@@ -37,11 +36,11 @@ export function Row({ numbers, hole, options, onDone }: StepProps & { numbers: n
       return;
     }
     setDone(true);
-    setText(null);
+    setText(SAY.rowDone);
     setLit(-1);
     setMood('joy');
     sfx('good');
-    say([String(answer), pick(SAY.cheer)], { after: 400 });
+    say([String(answer), SAY.rowDone], { after: 400 });
     buzz('success');
     later(() => onDone(wrong.length), 1700);
   };

@@ -1,22 +1,19 @@
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GIFTS, SUN, type Gift } from '../art/outfits';
-
+import { GIFTS, type Gift } from '../art/outfits';
 import { sfx } from '../audio';
-import { rankOf, setState, useStore } from '../store';
+import { setState, useStore } from '../store';
 import { C, F } from '../theme';
-import { Art, Hedgehog, Hill } from '../ui/Art';
+import { Hedgehog, Hill } from '../ui/Art';
 import { Press } from '../ui/Press';
 import { useScale } from '../ui/scale';
 import { Week } from './Reward';
 
-/** Домик ёжика: звание, неделя и наряды из корзинок */
+/** Домик ёжика: дни игры и наряды из корзинок */
 export function HeroScreen() {
   const { s, width } = useScale();
   const inset = useSafeAreaInsets();
   const state = useStore();
-  const rank = rankOf(state.suns);
-  const part = (state.suns - rank.from) / (rank.next.from - rank.from);
 
   const inner = Math.min(width, 620) - 36;
   const cols = width > 600 ? 4 : 3;
@@ -38,14 +35,8 @@ export function HeroScreen() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.soil }} bounces={false} showsVerticalScrollIndicator={false}>
       <View style={{ backgroundColor: C.sky, paddingTop: inset.top + 20 * s, alignItems: 'center' }}>
-        <Text accessibilityRole="header" style={{ fontFamily: F.bold, fontSize: 38 * s, lineHeight: 46 * s, color: C.ink }}>{rank.name}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * s, marginTop: 8 * s, marginBottom: 34 * s }}>
-          <Art xml={SUN} width={44 * s} />
-          <View accessibilityLabel={`До звания ${rank.next.name} осталось ${rank.next.from - state.suns}`} style={{ width: 190 * s, height: 20 * s, borderRadius: 10 * s, backgroundColor: C.milk, overflow: 'hidden' }}>
-            <View style={{ width: `${Math.max(5, part * 100)}%`, height: '100%', borderRadius: 10 * s, backgroundColor: C.sunDeep }} />
-          </View>
-          <Text style={{ fontFamily: F.bold, fontSize: 20 * s, lineHeight: 26 * s, color: C.ink }}>{`${state.suns} из ${rank.next.from}`}</Text>
-        </View>
+        <Text accessibilityRole="header" style={{ fontFamily: F.bold, fontSize: 38 * s, lineHeight: 46 * s, color: C.ink }}>Домик ёжика</Text>
+        <View style={{ height: 34 * s }} />
         <Hedgehog width={216 * s} style={{ marginBottom: -14 * s, zIndex: 1 }} />
       </View>
       <View style={{ backgroundColor: C.sky }}><Hill color={C.soil} height={36 * s} /></View>

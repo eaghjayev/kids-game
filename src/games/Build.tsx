@@ -57,7 +57,7 @@ export function Build({ char, tiles, onDone }: StepProps & { char: string; tiles
     if (next.length < parts.length) return;
     setMood('joy');
     sfx('good');
-    say(SAY.built(char), { after: 450 });
+    say(SAY.wrote(char), { after: 450 });
     later(() => onDone(mistakes.current), 1700);
   };
 
@@ -67,7 +67,7 @@ export function Build({ char, tiles, onDone }: StepProps & { char: string; tiles
   const outline = teach || mistakes.current > 1;
   const hint = tiles.findIndex((_, i) => !placed.some((x) => x.tile === i) && placeFor(i) >= 0);
   return (
-    <Frame sky={C.sun} ground={C.wood} mood={mood} text={done ? SAY.built(char) : text ?? SAY.build(char)} voice={[SAY.build(char)]}>
+    <Frame sky={C.sun} ground={C.wood} mood={mood} text={done ? SAY.wrote(char) : text ?? SAY.build(char)} voice={[SAY.build(char)]}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', marginTop: 10 * s }} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
         {h ? (
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 * s }}>

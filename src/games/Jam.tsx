@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { berry, JAR_BACK, JAR_FRONT, JAR_LID } from '../art/characters';
 import { buzz, note, sfx } from '../audio';
-import { count, pick } from '../data/russian';
+import { count } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, PopIn, useLater, type Mood } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
@@ -69,9 +69,8 @@ export function Jam({ goal, jam: kind, onDone }: StepProps & { goal: number; jam
     sfx('good');
     setClosed(true);
     setMood('joy');
-    const cheer = pick(SAY.cheer);
-    tell(`${count(n, 'ягода', 'ягоды', 'ягод')}. ${cheer}`);
-    say([SAY.jamHave(n), cheer], { after: 450 });
+    tell(`${count(n, 'ягода', 'ягоды', 'ягод')}. ${SAY.jamDone}`);
+    say([SAY.jamHave(n), SAY.jamDone], { after: 450 });
     later(() => onDone(mistakes.current), 2200);
   };
 

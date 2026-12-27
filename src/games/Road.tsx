@@ -103,9 +103,9 @@ export function Road({ from, start, rolls, onDone }: StepProps & { from: number;
     setMood('happy');
     if (next < CELLS) return say(String(from + next));
     setMood('joy');
-    setText(SAY.roadEnd);
+    setText(SAY.roadEnd(from + next));
     sfx('good');
-    say([String(from + next), SAY.roadEnd]);
+    say([String(from + next), SAY.roadEnd(from + next)]);
     later(() => onDone(mistakes.current), 1800);
   };
 

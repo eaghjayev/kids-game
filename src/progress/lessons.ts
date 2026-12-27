@@ -449,8 +449,9 @@ function recall(char: string, known: string[], kinds: string[]): Step {
 /**
  * Собирает урок. known — уже знакомые буквы, weak — те, что пора повторить (самые слабые впереди),
  * hard — который раз ребёнок проходит этот урок (0, 1, 2).
+ * check — ребёнок пришёл на пятую ступеньку коротким путём: добавляем букву внутри слова, иначе третья ступенька осталась бы пробелом.
  */
-export function buildLesson(node: PathNode, known: string[], weak: string[], hard = 0): Step[] {
+export function buildLesson(node: PathNode, known: string[], weak: string[], hard = 0, check = false): Step[] {
   if (node.station.topic === 'blend') return buildEarly(node, known, hard);
   if (node.station.topic === 'family') return buildSyllables(node, hard);
   if (node.station.topic !== 'letter') return buildEndless(node, hard);
@@ -462,6 +463,7 @@ export function buildLesson(node: PathNode, known: string[], weak: string[], har
   const rain = () => rainStep(char, seen, hard);
   // Не каждая буква бывает в начале, в середине и в конце: берём то, что есть
   const spots = PLACES.filter((p) => wordsWith(char, p).length);
+  const inside = spots.filter((p) => p !== 'start');
   // Собрать слово по бледному образцу: ребёнок подбирает буквы по форме, читать ещё не нужно
   const copy = () => {
     const step = orderStep(seen, used, char, 5);
@@ -472,12 +474,12 @@ export function buildLesson(node: PathNode, known: string[], weak: string[], har
 
   // Здесь только буквы. Слоги и чтение — в отдельном разделе после азбуки.
   const byLevel: Record<number, (Step | null)[]> = {
-    // Знакомство: обводим, собираем из деталей, ловим, находим в слове
-    1: [traceStep(char, hard), buildStep(char), rain(), find(spots[0]!), traceStep(char, hard)],
+    // Знакомство: один раз обводим, собираем из деталей, ловим, находим в слове
+    1: [traceStep(char, hard), buildStep(char), rain(), find(spots[0]!), writeStep(char)],
     // В начале слова
     2: spots.includes('start')
       ? [find('start'), place('start'), fontsStep(char), firstStep(char, seen, hard, used), writeStep(char)]
-      : [traceStep(char, hard), copy(), fontsStep(char), find(spots[0]!), writeStep(char)],
+      : [rain(), copy(), fontsStep(char), find(spots[0]!), writeStep(char)],
     // В середине и в конце слова
     3: spots.some((p) => p !== 'start')
       ? [...spots.filter((p) => p !== 'start').flatMap((p) => [find(p), place(p)]), rain()]
@@ -485,7 +487,7 @@ export function buildLesson(node: PathNode, known: string[], weak: string[], har
     // Пишу сам и отличаю от похожих
     4: [writeStep(char), oddStep(char), buildStep(char), fontsStep(char), writeStep(char)],
     // Вспоминаю: новая буква вперемешку со старыми
-    5: [writeStep(char), fontsStep(char), oddStep(char)],
+    5: [writeStep(char), ...(check ? [find(pick(inside.length ? inside : spots))] : []), fontsStep(char), oddStep(char)],
   };
   const last = node.level === LEVELS;
   const own = real(byLevel[node.level]!);
@@ -498,7 +500,7 @@ export function buildLesson(node: PathNode, known: string[], weak: string[], har
   const kinds: string[] = [];
   const old = back.map((c) => recall(c, seen, kinds));
 
-  const want = LETTER_TASKS - 1 - old.length;
+  const want = LETTER_TASKS - 1 - old.length + (check ? 1 : 0);
   for (let i = 0; own.length < want; i++) own.push(...real([spare[i % spare.length]!()]));
   // Чередуем новое со старым; на пятой ступеньке вместо счёта — цифра, если её черёд
   const digit = node.station.digit;

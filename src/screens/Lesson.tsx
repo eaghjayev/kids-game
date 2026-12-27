@@ -63,7 +63,7 @@ const EASY: Step['kind'][] = ['rain', 'fonts', 'odd', 'jam', 'scales', 'road', '
 const forgiven = (kind: Step['kind']) => (EASY.includes(kind) ? 1 : 0);
 const MAX_AGAIN = 3;
 
-type Props = { steps: Step[]; /** Буква, которую сейчас учат: по ней считаем точность */ focus?: string; onQuit: () => void; onFinish: (failed: number) => void };
+type Props = { steps: Step[]; /** Буква, которую сейчас учат: по ней считаем точность */ focus?: string; onQuit: () => void; /** failed — все задания, что не вышли с первого раза; missed — из них на букву, которую учат */ onFinish: (failed: number, missed: number) => void };
 
 /** Проводит по заданиям. Что не получилось, возвращается в конце урока ещё раз. */
 export function Lesson({ steps, focus, onQuit, onFinish }: Props) {
@@ -75,6 +75,7 @@ export function Lesson({ steps, focus, onQuit, onFinish }: Props) {
   const [bridge, setBridge] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const failed = useRef(0);
+  const missed = useRef(0);
   const live = useRef(true);
   const over = useRef(false);
   useEffect(() => {
@@ -105,11 +106,17 @@ export function Lesson({ steps, focus, onQuit, onFinish }: Props) {
     if (over.current) return;
     over.current = true;
     setWaiting(true);
-    whenQuiet(() => {
+    const { step, again } = queue[at]!;
+    const next = () => {
       if (!live.current) return;
       over.current = false;
       setWaiting(false);
       forward(mistakes);
+    };
+    whenQuiet(() => {
+      // Вернулось трудное и вышло: это стоит назвать
+      if (live.current && again && mistakes <= forgiven(step.kind)) say(SAY.fixed);
+      whenQuiet(next);
     });
   };
   const forward = (mistakes: number) => {
@@ -122,12 +129,13 @@ export function Lesson({ steps, focus, onQuit, onFinish }: Props) {
     if (ok || again) setRight(right + 1);
     else {
       failed.current++;
+      if (focus && charsOf(step).includes(focus)) missed.current++;
       // Не больше трёх повторов, чтобы урок не затянулся
       if (queue.length - steps.length < MAX_AGAIN) next = [...queue, { step, again: true }];
       else setRight(right + 1);
     }
     setQueue(next);
-    if (at + 1 >= next.length) return onFinish(failed.current);
+    if (at + 1 >= next.length) return onFinish(failed.current, missed.current);
     setAt(at + 1);
     if (next[at + 1]!.again && !again) {
       setBridge(true);

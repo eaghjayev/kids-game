@@ -29,6 +29,8 @@ export function Write({ char, onDone }: StepProps & { char: string }) {
   const line = useRef<Pt[]>([]);
   const start = useRef<Pt>({ x: 0, y: 0 });
   const misses = useRef(0);
+  /** За это касание штрих уже дописан: палец, который задержался или проехал дальше, — не промах */
+  const wrote = useRef(false);
   const size = Math.min(area.w, area.h / RATIO);
   const sizeRef = useRef(size);
   sizeRef.current = size;
@@ -45,6 +47,7 @@ export function Write({ char, onDone }: StepProps & { char: string }) {
     if (next < pts.length - 1) live.current = { stroke, index: next };
     else {
       live.current = { stroke: stroke + 1, index: 0 };
+      wrote.current = true;
       line.current = [];
       setTries(0);
       setMood('happy');
@@ -53,7 +56,7 @@ export function Write({ char, onDone }: StepProps & { char: string }) {
       else {
         setMood('joy');
         sfx('good');
-        say(SAY.built(char), { after: 450 });
+        say(SAY.wrote(char), { after: 450 });
         later(() => onDone(misses.current > 1 ? 1 : 0), 1700);
       }
     }
@@ -63,7 +66,7 @@ export function Write({ char, onDone }: StepProps & { char: string }) {
     // Штрих не дошёл до конца: чернила стираем и начинаем его с точки
     if (live.current.index > 0 || line.current.length > 6) {
       live.current = { stroke: live.current.stroke, index: 0 };
-      if (live.current.stroke < strokes.length) {
+      if (live.current.stroke < strokes.length && !wrote.current) {
         misses.current++;
         say(misses.current === 2 ? SAY.writeHelp : SAY.writeAgain, { after: 250 });
         setTries((t) => t + 1);
@@ -87,6 +90,7 @@ export function Write({ char, onDone }: StepProps & { char: string }) {
         const k = 116 / sizeRef.current;
         start.current = { x: e.nativeEvent.locationX * k - 8, y: e.nativeEvent.locationY * k - 6 };
         line.current = [start.current];
+        wrote.current = false;
         act.current.step(start.current);
         setInk([...line.current]);
       },
@@ -109,7 +113,7 @@ export function Write({ char, onDone }: StepProps & { char: string }) {
 
   const dot = strokes[pos.stroke]?.[0];
   return (
-    <Frame sky={C.lilac} ground={C.leaf} mood={mood} text={finished ? 'Получилось!' : help ? SAY.writeHelp : SAY.write(char)} voice={[SAY.write(char)]}>
+    <Frame sky={C.lilac} ground={C.leaf} mood={mood} text={finished ? SAY.wrote(char) : help ? SAY.writeHelp : SAY.write(char)} voice={[SAY.write(char)]}>
       <View style={{ flex: 1, margin: 16 * s, marginBottom: 12 * s, backgroundColor: C.soil, borderRadius: 40 * s, padding: 10 * s }}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
           {size > 0 ? (

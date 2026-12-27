@@ -47,7 +47,11 @@ export function Find({ char, word, onDone }: StepProps & { char: string; word: P
     if (next.length < total) return setMood('happy');
     setMood('joy');
     sfx('good');
-    say([SAY.built(char), word], { after: 450 });
+    // Одна буква — называем её место, несколько — саму букву
+    const at = letters.indexOf(char);
+    const praise = total > 1 ? SAY.knows(char) : SAY.at[at === 0 ? 'start' : at === letters.length - 1 ? 'end' : 'middle'](char);
+    setText(praise);
+    say([word, praise], { after: 450 });
     later(() => onDone(mistakes.current), 1700);
   };
 

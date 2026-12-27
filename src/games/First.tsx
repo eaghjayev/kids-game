@@ -34,11 +34,11 @@ export function First({ char, word, options, onDone }: StepProps & { char: strin
     }
     busy.current = true;
     setDone(true);
-    setText(null);
+    setText(SAY.starts(char));
     setMood('joy');
     buzz('success');
     sfx('good');
-    say([SAY.built(char), word], { after: 450 });
+    say([word, SAY.starts(char)], { after: 450 });
     later(() => onDone(wrong.length), 2300);
   };
 

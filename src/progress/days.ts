@@ -7,21 +7,6 @@ const num = (key: string) => {
 };
 export const gap = (from: string, to: string) => num(to) - num(from);
 
-/**
- * Сколько дней подряд поливали огород. Один пропущенный день прощаем:
- * малыш мог заболеть или уехать к бабушке.
- */
-export function streakOf(days: string[], today = dayKey()): number {
-  const list = [...new Set(days)].sort();
-  if (!list.length || gap(list[list.length - 1]!, today) > 2) return 0;
-  let n = 1;
-  for (let i = list.length - 1; i > 0; i--) {
-    if (gap(list[i - 1]!, list[i]!) > 2) break;
-    n++;
-  }
-  return n;
-}
-
 const NAMES = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 /** Текущая неделя с понедельника */
 export function weekOf(days: string[], now = new Date()) {

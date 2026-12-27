@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BASKET, SUN, WATER, type Gift } from '../art/outfits';
+import { BASKET, WATER, type Gift } from '../art/outfits';
 import { note, sfx } from '../audio';
-import { count } from '../data/russian';
-import { streakOf, weekOf } from '../progress/days';
+import { count, shuffle } from '../data/russian';
+import { weekOf } from '../progress/days';
 import { PLACES, wordsWith } from '../data/words';
 import type { Station } from '../progress/lessons';
-import { BASKET_SUNS, lessonsToday, rankOf, useStore, type Reward } from '../store';
+import type { PictureName } from '../art/pictures';
+import { lessonsToday, useStore, type Reward } from '../store';
 import { C, F } from '../theme';
 import { Art, Hedgehog, Hill, Pic, PopIn } from '../ui/Art';
 import { Hand } from '../ui/Hand';
@@ -36,11 +37,13 @@ function Goal() {
   );
 }
 
+/** Неделя и сколько всего дней играли. Пропуск ничего не обнуляет. */
 export function Week() {
   const { s } = useScale();
   const { days } = useStore();
   return (
-    <View style={{ flexDirection: 'row', gap: 6 * s, backgroundColor: C.milk, borderRadius: 26 * s, paddingVertical: 14 * s, paddingHorizontal: 14 * s }}>
+    <View style={{ backgroundColor: C.milk, borderRadius: 26 * s, paddingVertical: 14 * s, paddingHorizontal: 14 * s, gap: 8 * s }}>
+    <View style={{ flexDirection: 'row', gap: 6 * s }}>
       {weekOf(days).map((d) => (
         <View key={d.name} accessibilityLabel={`${d.name}: ${d.done ? 'занимались' : 'не занимались'}`} style={{ width: 38 * s, alignItems: 'center', gap: 4 * s }}>
           <T size={16 * s} color={d.today ? C.tomatoDeep : C.ink}>{d.name}</T>
@@ -50,66 +53,54 @@ export function Week() {
         </View>
       ))}
     </View>
+    {days.length ? <T size={18 * s}>{`Мы играли ${count(days.length, 'день', 'дня', 'дней')}`}</T> : null}
+    </View>
   );
 }
 
 /** Домик с тёплым окном */
 const HOUSE = `<path d="M50 8L94 48H82V90H18V48H6Z" fill="${C.tomato}"/><path d="M24 46L50 22L76 46V84H24Z" fill="${C.wood}"/><rect x="38" y="48" width="24" height="24" rx="5" fill="${C.sun}"/><path d="M50 48V72M38 60H62" stroke="${C.milk}" stroke-width="4"/>`;
 
-type Card = 'result' | 'streak' | 'rank' | 'station' | 'home';
-type Props = { reward: Reward; sunsBefore: number; /** Пятая ступенька пройдена впервые */ station?: Station; /** Задание без экрана, которое взрослый читает вслух */ home?: string; onAgain?: () => void; onHome: () => void };
+type Card = 'result' | 'day' | 'station' | 'home';
+type Props = { reward: Reward; /** Чему научился: одна и та же фраза на экране и в голосе */ learned: string; /** Пятая ступенька пройдена впервые */ station?: Station; /** Задание без экрана, которое взрослый читает вслух */ home?: string; onAgain?: () => void; onHome: () => void };
 
-/** После урока: солнышки, потом (если есть повод) дни подряд, новое звание, новая гряда. */
-export function RewardScreen({ reward, sunsBefore, station, home, onAgain, onHome }: Props) {
+/** После урока: что ребёнок теперь умеет, потом (если есть повод) выросшая буква, день в календаре, задание для дома. */
+export function RewardScreen({ reward, learned, station, home, onAgain, onHome }: Props) {
   const { s } = useScale();
   const inset = useSafeAreaInsets();
   const state = useStore();
-  const streak = streakOf(state.days);
-  const rank = rankOf(sunsBefore + reward.suns);
-  const [cards] = useState<Card[]>(() => ['result', ...(station ? (['station'] as const) : []), ...(reward.newDay ? (['streak'] as const) : []), ...(rank.index > rankOf(sunsBefore).index ? (['rank'] as const) : []), ...(home ? (['home'] as const) : [])]);
+  const [cards] = useState<Card[]>(() => ['result', ...(station ? (['station'] as const) : []), ...(reward.newDay ? (['day'] as const) : []), ...(home ? (['home'] as const) : [])]);
   const [i, setI] = useState(0);
   const card = cards[i]!;
   const last = i === cards.length - 1;
-  const days = count(streak, 'день', 'дня', 'дней');
 
   useEffect(() => {
     sfx(card === 'result' ? 'win' : card === 'home' ? 'rustle' : 'good');
-    if (card === 'result') say(SAY.finished, { after: 1100 });
+    if (card === 'result') say(learned, { after: 1100 });
     if (card === 'station') say(station?.char ? [SAY.grown, SAY.built(station.char)] : SAY.stage, { after: 500 });
-    if (card === 'streak') say(SAY.newDay, { after: 500 });
-    if (card === 'rank') say(SAY.rank, { after: 500 });
+    if (card === 'day') say(SAY.newDay, { after: 500 });
     if (card === 'home') say([SAY.home, home!], { after: 400 });
   }, [card]);
   useEffect(() => hush, []);
 
-  const sky = card === 'result' ? C.sky : card === 'streak' ? C.lilac : card === 'rank' ? C.pink : card === 'home' ? C.sun : C.lime;
+  const sky = card === 'result' ? C.sky : card === 'day' ? C.lilac : card === 'home' ? C.sun : C.lime;
   return (
     <View style={{ flex: 1, backgroundColor: sky, paddingTop: inset.top + 24 * s, alignItems: 'center' }}>
       <View key={card} style={{ flex: 1, width: '100%', paddingHorizontal: 20, alignItems: 'center' }}>
         {card === 'result' ? (
           <>
-            <T size={40 * s}>Урок пройден!</T>
-            <PopIn delay={250} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * s, marginTop: 14 * s }}>
-              <Art xml={SUN} width={74 * s} />
-              <T size={52 * s}>{`+${reward.suns}`}</T>
-            </PopIn>
-            {reward.perfect ? <PopIn delay={600}><T size={22 * s}>Без единой ошибки</T></PopIn> : null}
+            <PopIn delay={200} style={{ maxWidth: 520 }}><T size={36 * s}>{learned}</T></PopIn>
             <View style={{ marginTop: 18 * s, backgroundColor: C.milk, borderRadius: 28 * s, paddingVertical: 14 * s, paddingHorizontal: 24 * s, alignItems: 'center', gap: 8 * s }}>
               <T size={20 * s}>{lessonsToday(state) >= state.goal ? 'На сегодня огород полит' : 'Поливаем огород сегодня'}</T>
               <Goal />
             </View>
           </>
-        ) : card === 'streak' ? (
+        ) : card === 'day' ? (
           <>
             <PopIn><Art xml={WATER} width={120 * s} /></PopIn>
-            <T size={42 * s}>{streak > 1 ? `${days} подряд` : 'Первый день'}</T>
+            <T size={34 * s}>{state.days.length > 1 ? 'Ещё один день на огороде' : 'Первый день на огороде'}</T>
             <View style={{ height: 18 * s }} />
             <Week />
-          </>
-        ) : card === 'rank' ? (
-          <>
-            <T size={26 * s}>Новое звание</T>
-            <PopIn delay={200}><T size={46 * s}>{rank.name}</T></PopIn>
           </>
         ) : card === 'home' ? (
           <>
@@ -136,7 +127,7 @@ export function RewardScreen({ reward, sunsBefore, station, home, onAgain, onHom
           </>
         )}
         <View style={{ flex: 1 }} />
-        <Hedgehog width={(card === 'streak' || card === 'station' || card === 'home' ? 150 : 210) * s} mood="joy" style={{ marginBottom: -12 * s, zIndex: 1 }} />
+        <Hedgehog width={(card === 'day' || card === 'station' || card === 'home' ? 150 : 210) * s} mood="joy" style={{ marginBottom: -12 * s, zIndex: 1 }} />
       </View>
       <View style={{ width: '100%', zIndex: 2 }}>
         <Hill color={C.leaf} height={40 * s} />
@@ -145,7 +136,7 @@ export function RewardScreen({ reward, sunsBefore, station, home, onAgain, onHom
           {last && onAgain ? <BigButton title="Ещё раз" icon="again" color={C.beet} onPress={onAgain} /> : null}
         </View>
       </View>
-      {card === 'streak' || card === 'home' ? null : <Petals />}
+      {card === 'day' || card === 'home' ? null : <Petals />}
     </View>
   );
 }
@@ -170,6 +161,32 @@ export function ExtraScreen({ char, onStart, onLater }: { char: string; onStart:
   );
 }
 
+/** Когда все наряды собраны, в корзинке лежит урожай с огорода */
+const CROPS: PictureName[] = ['яблоко', 'огурец', 'морковь', 'помидор', 'лук', 'тыква', 'гриб', 'горох'];
+
+/** Ступенька пройдена без ошибок: можно сразу перейти к проверке. Решает ребёнок, оба пути хорошие. */
+export function CheckScreen({ char, onCheck, onLater }: { char: string; onCheck: () => void; onLater: () => void }) {
+  const { s } = useScale();
+  useEffect(() => {
+    say(SAY.check(char), { after: 350 });
+    return hush;
+  }, []);
+  return (
+    <View style={{ flex: 1, backgroundColor: C.teal, alignItems: 'center', justifyContent: 'center', gap: 20 * s, padding: 24 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 * s }}>
+        <Hedgehog width={170 * s} mood="joy" />
+        <View style={{ width: 120 * s, height: 120 * s, borderRadius: 36 * s, backgroundColor: C.sun, alignItems: 'center', justifyContent: 'center' }}><T size={78 * s} color={C.tomatoDeep}>{char}</T></View>
+      </View>
+      <T size={28 * s}>{SAY.check(char)}</T>
+      {/* Те же картинки, что на тропинке: тыква — проверка, стрелка — следующая ступенька */}
+      <Press label="Проверим" onPress={onCheck} style={{ minHeight: 84 * s, paddingHorizontal: 30 * s, borderRadius: 42 * s, backgroundColor: C.leafDeep, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 * s }}>
+        <T size={30 * s} color={C.milk}>Проверим!</T><Pic name="тыква" size={56 * s} />
+      </Press>
+      <BigButton title="По порядку" icon="next" color={C.beet} onPress={onLater} />
+    </View>
+  );
+}
+
 /** Корзинка: три касания — и внутри наряд для ёжика */
 export function BasketScreen({ gift, onOpen, onHome }: { gift: Gift | null; onOpen: () => void; onHome: () => void }) {
   const { s } = useScale();
@@ -180,6 +197,7 @@ export function BasketScreen({ gift, onOpen, onHome }: { gift: Gift | null; onOp
     return hush;
   }, []);
   const open = taps >= 3;
+  const [crop] = useState(() => shuffle(CROPS).slice(0, 3));
   const tap = () => {
     if (open) return;
     const n = taps + 1;
@@ -188,15 +206,15 @@ export function BasketScreen({ gift, onOpen, onHome }: { gift: Gift | null; onOp
     if (n === 3) {
       onOpen();
       sfx('win');
-      if (gift) say(SAY.gift, { after: 900 });
+      say(gift ? SAY.gift : SAY.harvest, { after: 900 });
     }
   };
   return (
     <View style={{ flex: 1, backgroundColor: C.pink, paddingTop: inset.top + 34 * s, paddingBottom: inset.bottom + 26 * s, paddingHorizontal: 20, alignItems: 'center' }}>
-      <T size={36 * s}>{!open ? 'Постучи по корзинке' : gift ? gift.name : `+${BASKET_SUNS}`}</T>
+      <T size={36 * s}>{!open ? 'Постучи по корзинке' : gift ? gift.name : 'Вот так урожай!'}</T>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         {open ? (
-          <PopIn>{gift ? <Hedgehog width={280 * s} mood="joy" wear={{ [gift.slot]: gift.id }} /> : <Art xml={SUN} width={230 * s} />}</PopIn>
+          <PopIn>{gift ? <Hedgehog width={280 * s} mood="joy" wear={{ [gift.slot]: gift.id }} /> : <View style={{ flexDirection: 'row' }}>{crop.map((x) => <Pic key={x} name={x} size={112 * s} />)}</View>}</PopIn>
         ) : (
           <Press key={taps} label="Открыть корзинку" quiet onPress={tap} style={{ padding: 20 }}>
             <View style={{ transform: [{ rotate: ['0deg', '-7deg', '8deg'][taps]! }, { scale: 1 + taps * 0.07 }] }}><Art xml={BASKET(false)} box="0 0 120 110" width={250 * s} /></View>

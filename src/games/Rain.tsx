@@ -112,7 +112,8 @@ export function Rain({ char: target, others, onDone }: StepProps & { char: strin
     if (n === NEED) {
       setMood('joy');
       sfx('good');
-      say(target.length > 1 ? target : SAY.built(target), { after: 450 });
+      if (target.length === 1) setText(SAY.knows(target));
+      say(target.length > 1 ? target : SAY.knows(target), { after: 450 });
       later(() => onDone(mistakes.current), 1700);
     }
     return true;

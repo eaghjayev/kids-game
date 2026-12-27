@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Text, View } from 'react-native';
 import { CROW, CROW_BOX } from '../art/characters';
 import { buzz, sfx } from '../audio';
-import { count, pick } from '../data/russian';
+import { count } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, Hedgehog, ND, Pic, useLater, type Mood } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
@@ -68,8 +68,9 @@ export function CrowGame({ plus, a, b, options, onDone }: StepProps & { plus: bo
     setMood('joy');
     buzz('success');
     sfx('good');
-    setText(null);
-    say([String(result), pick(SAY.cheer)], { after: 450 });
+    const praise = plus ? SAY.together(result) : SAY.stay(result);
+    setText(praise);
+    say(praise, { after: 450 });
     later(() => onDone(wrong.length), 3000);
   };
 

@@ -35,10 +35,10 @@ export function Read({ text, answer, options, onDone }: StepProps & { text: stri
       return;
     }
     setDone(true);
-    setText(null);
+    setText(SAY.readDone);
     setMood('joy');
     sfx('good');
-    say(answer, { after: 450 });
+    say([...answer, SAY.readDone], { after: 450 });
     buzz('success');
     later(() => onDone(wrong.length), 1700);
   };

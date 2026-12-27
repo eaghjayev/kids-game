@@ -5,7 +5,7 @@ import { WORD, WORDS } from '../src/data/words.ts';
 import { difference, partAt, partsOf, SAME } from '../src/data/parts.ts';
 import { PUZZLES } from '../src/data/puzzles.ts';
 import { HOME_LETTERS } from '../src/data/home.ts';
-import { streakOf } from '../src/progress/days.ts';
+import { checkNode, isBehind, offersCheck, passesCheck } from '../src/progress/check.ts';
 import { buildExtra, buildFree, dueFor, FONT_COUNT, LETTER_TASKS, buildLesson, buildWatering, charsOf, ENDLESS_FROM, LETTER_UNITS, ORDER, unitAt, gameReady, type GameKind, type Step } from '../src/progress/lessons.ts';
 
 const errors = new Set<string>();
@@ -135,12 +135,28 @@ for (const p of PUZZLES) {
   }
 }
 for (const c of ALL) need(!!HOME_LETTERS[c], `нет задания для дома: ${c}`);
+// «Проверим?»: когда ёжик предлагает проверку и что из этого выходит
+for (const u of ORDER.keys()) for (const st of unitAt(u).stations.filter((x) => x.char)) {
+  const own = unitAt(u).nodes.filter((n) => n.station === st && n.kind === 'lesson');
+  const fresh = { levels: {}, closed: [] as string[] };
+  need(own.map((n) => offersCheck(n, 0, fresh)).join() === 'true,true,true,false,false', `когда предлагать проверку ${st.id}`);
+  need(!own.some((n) => offersCheck(n, 1, fresh)), `проверка после ошибки ${st.id}`);
+  need(!offersCheck(own[0]!, 0, { levels: { [own[4]!.id]: 1 }, closed: [] }) && !offersCheck(own[0]!, 0, { levels: {}, closed: [st.char!] }), `проверка уже пройденной буквы ${st.id}`);
+  need(checkNode(own[0]!) === own[4], `ступенька проверки ${st.id}`);
+  need(own.every((n) => isBehind({ levels: {}, closed: [st.char!] }, n)) && !own.some((n) => isBehind(fresh, n)), `закрытая буква ${st.id}`);
+  const before = [...ORDER.join('')].slice(0, [...ORDER.join('')].indexOf(st.char!) + 1);
+  for (let i = 0; i < 40; i++) {
+    const steps = buildLesson(own[4]!, before, [], 0, true);
+    steps.forEach((s) => check(s, `проверка ${st.id}`));
+    need(steps.length === LETTER_TASKS + 1, `заданий в проверке ${st.id}: ${steps.length}`);
+    need(steps.some((s) => s.kind === 'write' && s.char === st.char) && steps.some((s) => s.kind === 'find' && s.char === st.char), `проверка без письма или слова ${st.id}`);
+    need(dueFor(st.char!).every((d) => steps.some((s) => charsOf(s).includes(d))), `нет возврата в проверке ${st.id}`);
+    for (const n of own) need(buildLesson(n, before, [], 0).filter((s) => s.kind === 'trace' && s.char === st.char).length === (n.level === 1 ? 1 : 0), `обводок ${n.id}`);
+  }
+}
+need(passesCheck(0) && passesCheck(1) && !passesCheck(2), 'порог проверки');
+need(!unitAt(3).nodes.filter((n) => !n.station.char || n.kind === 'basket').some((n) => offersCheck(n, 0, { levels: {}, closed: [] })), 'проверка только для букв');
 need(DIGITS.every((d) => Array.from({ length: LETTER_UNITS }, (_, i) => unitAt(i)).some((u) => u.stations.some((s) => s.digit === d.char))), 'не все цифры');
-need(streakOf(['2026-12-25', '2026-12-26', '2026-12-27'], '2026-12-27') === 3, 'серия');
-need(streakOf(['2026-12-24', '2026-12-26'], '2026-12-27') === 2, 'пропуск одного дня прощается');
-need(streakOf(['2026-12-20', '2026-12-26'], '2026-12-27') === 1, 'длинный перерыв');
-need(streakOf(['2026-12-24'], '2026-12-27') === 0, 'серия кончилась');
-need(streakOf(['2026-12-31', '2027-01-01'], '2027-01-01') === 2, 'через Новый год');
 
 [...errors].slice(0, 15).forEach((e) => console.log('✗', e));
 console.log(errors.size ? `Ошибок: ${errors.size}` : `Проверено заданий: ${total}; слов: ${WORDS.length}; ${Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(', ')}`);

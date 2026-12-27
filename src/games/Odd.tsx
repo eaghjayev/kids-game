@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { buzz, note, sfx } from '../audio';
-import { pick } from '../data/russian';
 import { C, F } from '../theme';
 import { useLater, type Mood } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
@@ -43,7 +42,8 @@ export function Odd({ rows, onDone }: StepProps & { char: string; rows: { letter
     if (at + 1 < rows.length) return;
     setMood('joy');
     sfx('good');
-    say(pick(SAY.cheer), { after: 500 });
+    setText(SAY.oddDone);
+    say(SAY.oddDone, { after: 500 });
     later(() => onDone(mistakes.current), 1600);
   };
 

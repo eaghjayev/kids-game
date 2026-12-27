@@ -13,6 +13,7 @@ import numpy as np, sherpa_onnx as so
 
 MODELS, LIST = sys.argv[1], sys.argv[2]
 REDO = '--syllables' in sys.argv  # заново записать отдельные слоги
+VOWELS = '--vowels' in sys.argv  # заново записать фразы, где название гласной не расслышала ни одна модель
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 OUT, REPORT, TS = (os.path.join(ROOT, p) for p in ('assets/voice', 'assets/voice/report.json', 'src/voice/clips.ts'))
 VOICE, SPEED, STEPS, TRIES = 1, 0.92, 16, 9
@@ -41,7 +42,7 @@ def tidy(x, sr):
     if peak > .95: y *= .95 / peak
     return np.concatenate([y, np.zeros(int(.2 * sr), np.float32)]), whole
 
-NAMES = dict(б='бэ', в='вэ', г='гэ', д='дэ', ж='жэ', з='зэ', к='ка', л='эль', м='эм', н='эн', п='пэ', р='эр', с='эс', т='тэ', ф='эф', х='ха', ц='цэ', ч='че', ш='ша', щ='ща', йэ='е', йе='е', ё='йо')
+NAMES = dict(б='бэ', в='вэ', г='гэ', д='дэ', ж='жэ', з='зэ', к='ка', л='эль', м='эм', н='эн', п='пэ', р='эр', с='эс', т='тэ', ф='эф', х='ха', ц='цэ', ч='че', ш='ша', щ='ща', йэ='е', йе='е', йу='ю', ё='йо')
 def norm(t):
     t = re.sub('[^а-яё ]+', ' ', t.lower().replace('\u0301', '')).split()
     return ' '.join(NAMES.get(w, w).replace('ё', 'е') for w in t)
@@ -82,21 +83,27 @@ def spellings(key, text):
     if v and k[v] == 'ю': out.append((k[:v] + 'ью\u0301' + k[v + 1:]).capitalize() + '.')
     return out
 
+SAID = dict(А='а', О='о', У='у', Ы='ы й', И='и', Е='е', Ё='ё йо её', Э='э', Ю='ю', Я='я')
+def lost(key, heard):
+    """Сколько названий гласных после слова «буква» не расслышала ни одна модель: спутать О и А в азбуке нельзя"""
+    after = [w for t in heard for w in re.findall(r'букв\w* ([а-яё]+)', t)]
+    return sum(not set(SAID[c].split()) & set(after) for c in re.findall(r'[Бб]укв\w+ ([АОУЫИЕЁЭЮЯ])(?!\w)', key))
+
 report = json.load(open(REPORT)) if os.path.exists(REPORT) else {}
 phrases = json.load(open(LIST)); keep = {}
 os.makedirs(OUT, exist_ok=True)
 for i, p in enumerate(phrases):
     old = report.get(p['key'])
-    if old and old['text'] == p['text'] and not (REDO and re.fullmatch('[А-ЯЁ]{2,4}', p['key'])) and os.path.exists(f"{OUT}/{old['file']}"): keep[p['key']] = old; continue
+    if old and old['text'] == p['text'] and not (REDO and re.fullmatch('[А-ЯЁ]{2,4}', p['key'])) and not (VOWELS and lost(p['key'], old['heard'])) and os.path.exists(f"{OUT}/{old['file']}"): keep[p['key']] = old; continue
     best = None
     short = bool(re.fullmatch('[А-ЯЁ]{2,4}', p['key'])); say = spellings(p['key'], p['text']) if short else [p['text']]
     for k in range(9 if short else TRIES):
         x, sr = speak(say[k % len(say)], SPEED - .03 * (k % 3))
         y, whole = tidy(x, sr)
         h = [hear(e, y, sr) for e in EARS]; er = [syllable(p['key'], t) if short else errors(p['text'], t) for t in h]
-        bad = (0 if whole else 1) + sum(er) + 3 * min(er)
+        miss = lost(p['key'], h); bad = (0 if whole else 1) + sum(er) + 3 * min(er) + 2 * miss
         if best is None or bad < best[0]: best = (bad, y, sr, h, er, whole)
-        if bad == 0 or (len(p['text']) > 14 and whole and min(er) == 0 and max(er) < .06) or (short and whole and min(er) == 0 and max(er) < .2): break
+        if bad == 0 or (not miss and len(p['text']) > 14 and whole and min(er) == 0 and max(er) < .06) or (short and whole and min(er) == 0 and max(er) < .2): break
     bad, y, sr, h, er, whole = best
     name = 'v' + hashlib.sha1(p['key'].encode()).hexdigest()[:10] + '.mp3'
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(sr), '-ac', '1', '-i', '-', '-ar', '24000', '-b:a', '48k', f'{OUT}/{name}'], input=y.tobytes(), check=True)

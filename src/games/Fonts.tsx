@@ -44,9 +44,10 @@ export function Fonts({ char, cells, onDone }: StepProps & { char: string; cells
     buzz();
     note(next.length);
     if (next.length < total) return;
+    setText(SAY.knows(char));
     setMood('joy');
     sfx('good');
-    say(SAY.built(char), { after: 500 });
+    say(SAY.knows(char), { after: 500 });
     later(() => onDone(mistakes.current), 1600);
   };
 

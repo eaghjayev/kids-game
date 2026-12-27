@@ -94,7 +94,7 @@ export function Parents({ onHome }: { onHome: () => void }) {
             </Row>
             {asking ? (
               <View style={{ gap: 12 }}>
-                <T>Удалить всю тропинку, буквы, солнышки и наряды? Вернуть их не получится.</T>
+                <T>Удалить всю тропинку, буквы и наряды? Вернуть их не получится.</T>
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   <Choice on title="Удалить" color={C.tomatoDeep} onPress={() => { resetProgress(); setAsking(false); }} />
                   <Choice on={false} title="Оставить" onPress={() => setAsking(false)} />

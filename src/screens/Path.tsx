@@ -3,10 +3,10 @@ import { Animated, Easing, ScrollView, Text, View, type ScrollViewInstance } fro
 import Svg, { Path as Line } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CATERPILLAR_HEAD, ICONS, SPROUT, SUNFLOWER } from '../art/characters';
-import { BASKET, SUN, WATER } from '../art/outfits';
+import { BASKET } from '../art/outfits';
 import { sfx } from '../audio';
 import { wordsWith } from '../data/words';
-import { streakOf } from '../progress/days';
+import { isBehind } from '../progress/check';
 import { EARLY_LEVELS, ENDLESS_FROM, LEVELS, STATIONS, unitAt, type PathNode, type Station } from '../progress/lessons';
 import { currentNode, isOpen, lessonsToday, levelOf, useStore } from '../store';
 import { C, F } from '../theme';
@@ -17,27 +17,20 @@ import { Vine } from '../ui/Vine';
 
 const SKIES = [C.lime, C.sky, C.pink, C.teal, C.lilac, C.sun];
 
-/** Маленькая сводка сверху: дни подряд, цель на сегодня, солнышки */
+/** Полоска сверху: сколько уроков сегодня сделано из намеченных */
 function Stats({ onParents }: { onParents: () => void }) {
   const { s } = useScale();
   const inset = useSafeAreaInsets();
   const state = useStore();
-  const streak = streakOf(state.days);
   const n = Math.min(lessonsToday(state), state.goal);
-  const num = { fontFamily: F.bold, fontSize: 24 * s, lineHeight: 30 * s, color: C.ink } as const;
   return (
     <View style={{ backgroundColor: C.milk, paddingTop: inset.top + 6, paddingBottom: 8, zIndex: 3 }}>
       <View style={{ width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <View accessibilityLabel={`Дней подряд: ${streak}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: streak ? 1 : 0.45 }}>
-          <Art xml={WATER} width={32 * s} /><Text style={num}>{streak}</Text>
-        </View>
+        <View style={{ width: 44 }} />
         <View accessibilityLabel={`Сегодня уроков: ${n} из ${state.goal}`} style={{ flexDirection: 'row', gap: 7 * s }}>
           {Array.from({ length: state.goal }, (_, i) => (
             <View key={i} style={{ width: 40 * s, height: 18 * s, borderRadius: 9 * s, backgroundColor: i < n ? C.leaf : '#E7D3D9' }} />
           ))}
-        </View>
-        <View accessibilityLabel={`Солнышек: ${state.suns}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Art xml={SUN} width={36 * s} /><Text style={num}>{state.suns}</Text>
         </View>
         <Press label="Для взрослых" onPress={onParents} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Art xml={ICONS.gear} width={28} /></Press>
       </View>
@@ -143,9 +136,9 @@ const bend = (n: PathNode) => (n.kind === 'basket' ? 0 : [0.45, 0.95, 0.55, -0.3
 /** Верх ступеньки внутри гряды */
 const topOf = (n: PathNode) => (n.kind === 'basket' ? stationsHeight(n.unit) + 6 : Math.floor(n.pos / LEVELS) * BLOCK + STATION - 14 + (n.level - 1) * STEP);
 
-type UnitProps = { unit: number; levels: number[]; opened: boolean[]; current?: string; width: number; onOpen: (n: PathNode) => void; onLocked: () => void };
+type UnitProps = { unit: number; levels: number[]; behind: boolean[]; opened: boolean[]; current?: string; width: number; onOpen: (n: PathNode) => void; onLocked: () => void };
 
-const UnitBand = memo(function UnitBand({ unit, levels, opened, current, width, onOpen, onLocked }: UnitProps) {
+const UnitBand = memo(function UnitBand({ unit, levels, behind, opened, current, width, onOpen, onLocked }: UnitProps) {
   const { s } = useScale();
   const { stations, nodes } = unitAt(unit);
   const color = skyOf(unit);
@@ -171,7 +164,7 @@ const UnitBand = memo(function UnitBand({ unit, levels, opened, current, width, 
         </Svg>
         {stations.map((st, i) => (
           <View key={st.id} style={{ position: 'absolute', top: (i * BLOCK + 20) * s, left: 0, right: 0, pointerEvents: 'none' }}>
-            <StationBed station={st} sky={color} open={opened[i * LEVELS]!} done={nodes.every((n, k) => n.kind === 'basket' || n.station !== st || levels[k]! > 0)} />
+            <StationBed station={st} sky={color} open={opened[i * LEVELS]!} done={nodes.every((n, k) => n.kind === 'basket' || n.station !== st || behind[k]!)} />
           </View>
         ))}
         {nodes.map((n, i) => {
@@ -193,7 +186,7 @@ const UnitBand = memo(function UnitBand({ unit, levels, opened, current, width, 
       </View>
     </View>
   );
-}, (a, b) => a.width === b.width && a.current === b.current && a.levels.join() === b.levels.join() && a.opened.join() === b.opened.join());
+}, (a, b) => a.width === b.width && a.current === b.current && a.levels.join() === b.levels.join() && a.behind.join() === b.behind.join() && a.opened.join() === b.opened.join());
 
 /** Свёрнутая гряда: пройденную можно развернуть, будущая показывает, что ждёт впереди */
 function Folded({ unit, passed, onPress }: { unit: number; passed: boolean; onPress: () => void }) {
@@ -255,7 +248,7 @@ export function PathScreen({ onOpen, onParents }: { onOpen: (n: PathNode) => voi
         {Array.from({ length: last + 1 }, (_, u) => {
           if (u !== cur.unit && !unfolded.includes(u)) return <Folded key={u} unit={u} passed={u < cur.unit} onPress={() => setUnfolded([...unfolded, u])} />;
           const { nodes } = unitAt(u);
-          return <UnitBand key={u} unit={u} width={width} levels={nodes.map((n) => levelOf(state, n))} opened={nodes.map((n) => isOpen(state, n, cur))} current={cur.id} onOpen={onOpen} onLocked={locked} />;
+          return <UnitBand key={u} unit={u} width={width} levels={nodes.map((n) => levelOf(state, n))} behind={nodes.map((n) => isBehind(state, n))} opened={nodes.map((n) => isOpen(state, n, cur))} current={cur.id} onOpen={onOpen} onLocked={locked} />;
         })}
       </ScrollView>
     </View>
