@@ -26,3 +26,6 @@ export const C = {
 export const F = {
   bold: 'BalsamiqSans_700Bold',
 } as const;
+
+/** Шрифты для задания «найди букву»: с засечками, круглый, рукописный, узкий */
+export const LETTER_FONTS = ['BalsamiqSans_700Bold', 'PTSerif_700Bold', 'Comfortaa_700Bold', 'Neucha_400Regular', 'Oswald_600SemiBold'] as const;

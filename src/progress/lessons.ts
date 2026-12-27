@@ -1,5 +1,6 @@
 import type { PictureName } from '../art/pictures.ts';
 import { DIGITS, LETTERS } from '../data/letters.ts';
+import { ALL_PARTS, difference, DIFFERENT, partAt, partsOf, type PartRef } from '../data/parts.ts';
 import { int, pick, shuffle } from '../data/russian.ts';
 import { PLACES, WORDS, wordsWith, type Place, type Word } from '../data/words.ts';
 
@@ -15,6 +16,14 @@ export type Step =
   | { kind: 'first'; char: string; word: PictureName; options: string[] }
   | { kind: 'find'; char: string; word: PictureName }
   | { kind: 'pairs'; chars: string[] }
+  /** Написать без дорожки, видна только точка старта */
+  | { kind: 'write'; char: string }
+  /** Собрать букву из палочек и дуг; среди деталей есть лишние */
+  | { kind: 'build'; char: string; tiles: PartRef[] }
+  /** Найти одну букву в разных шрифтах; font — номер шрифта */
+  | { kind: 'fonts'; char: string; cells: { char: string; font: number }[] }
+  /** В каждом ряду одна буква не такая, как остальные */
+  | { kind: 'odd'; char: string; rows: { letters: string[]; odd: number }[] }
   | { kind: 'word'; word: PictureName; holes: number[]; leaves: string[]; guide?: boolean }
   | { kind: 'blend'; a: string; b: string }
   | { kind: 'syllables'; word: PictureName; tiles: string[]; guide?: boolean; /** Какие вагоны пустые; если не указано — все */ gaps?: number[] }
@@ -116,6 +125,43 @@ const ALL = LETTERS.map((l) => l.char);
 /** Похожие буквы — для повторных, более трудных уроков */
 const SIMILAR = ['ШЩЦ', 'ИЙН', 'ЕЁЭ', 'ЬЪЫБВ', 'ОСЮ', 'РФЯ', 'ЗЭВ', 'ГТП', 'ЛДА', 'КЖХ', 'УЧ'];
 const uniq = <T,>(a: T[]) => [...new Set(a)];
+
+/** С чем букву легче всего спутать по виду */
+const TWINS: Record<string, string> = {
+  А: 'ЛД', У: 'ЧХ', О: 'СЮ', М: 'ЛИ', С: 'ОЭ', Х: 'ЖК', Р: 'ФЬ', Ш: 'ЩЦ', Ы: 'ЬЪ', Л: 'ПА', Н: 'ИП', К: 'ЖХ', Т: 'ГП', И: 'ЙН', П: 'ЛН', З: 'ЭВ', Й: 'ИН',
+  Г: 'ТП', В: 'ЗБ', Д: 'ЛЦ', Б: 'ВЬ', Ж: 'ХК', Е: 'ЁЗ', Ь: 'ЪЫ', Я: 'РЛ', Ю: 'ОН', Ё: 'ЕБ', Ч: 'УЦ', Э: 'ЗС', Ц: 'ЩИ', Ф: 'РО', Щ: 'ШЦ', Ъ: 'ЬЫ',
+};
+/** Сколько шрифтов в задании «найди букву»; сами шрифты — в src/theme.ts */
+export const FONT_COUNT = 5;
+
+export const writeStep = (char: string): Step => ({ kind: 'write', char });
+
+export function buildStep(char: string): Step {
+  const own = partsOf(char);
+  const extra: PartRef[] = [];
+  for (const r of shuffle(ALL_PARTS)) {
+    if (extra.length === 2) break;
+    const p = partAt(r);
+    if ([...own, ...extra.map(partAt)].every((x) => difference(x, p) > DIFFERENT)) extra.push(r);
+  }
+  return { kind: 'build', char, tiles: shuffle([...own.map((_, part) => ({ char, part })), ...extra]) };
+}
+
+export function fontsStep(char: string): Step {
+  const fonts = shuffle(Array.from({ length: FONT_COUNT }, (_, i) => i));
+  const twins = [...TWINS[char]!];
+  const others = [...twins, ...twins, ...shuffle(ALL.filter((c) => c !== char && !twins.includes(c)))].slice(0, 5);
+  return { kind: 'fonts', char, cells: shuffle([...fonts.slice(0, 4).map((font) => ({ char, font })), ...others.map((c, i) => ({ char: c, font: fonts[i % FONT_COUNT]! }))]) };
+}
+
+export function oddStep(char: string): Step {
+  const [a, b] = shuffle([...TWINS[char]!]) as [string, string];
+  const rows = [{ most: char, one: a }, { most: b, one: char }, { most: char, one: b }].map(({ most, one }) => {
+    const odd = int(0, 3);
+    return { letters: Array.from({ length: 4 }, (_, i) => (i === odd ? one : most)), odd };
+  });
+  return { kind: 'odd', char, rows };
+}
 
 /** Неверные варианты: сначала из знакомых букв, потом из любых */
 function decoys(char: string, known: string[], n: number, hard: number, ban: string[] = []): string[] {
@@ -297,6 +343,33 @@ function mathSteps(plan: MathPlan, n: number, hard = 0, tier = 0): Step[] {
 const real = (steps: (Step | null)[]) => steps.filter((s): s is Step => s !== null);
 const MIN = 6;
 
+/** Уроков буквы в задании: пять на новую, два на старые, одно на счёт */
+export const LETTER_TASKS = 8;
+/** Через сколько букв пройденная обязательно возвращается */
+export const RETURNS = [1, 3, 7, 14];
+
+/** Буквы, чья очередь вернуться, когда ребёнок учит букву char */
+export function dueFor(char: string): string[] {
+  const row = [...ORDER.join('')];
+  const at = row.indexOf(char);
+  return RETURNS.map((d) => row[at - d]).filter((c): c is string => !!c);
+}
+
+/** Задание на пройденную букву: каждый раз другого вида, чтобы она узнавалась не по привычке */
+function recall(char: string, known: string[], kinds: string[]): Step {
+  const make: Record<string, () => Step | null> = {
+    rain: () => rainStep(char, known, 1),
+    fonts: () => fontsStep(char),
+    odd: () => oddStep(char),
+    write: () => writeStep(char),
+    find: () => findStep(char, pick(PLACES.filter((p) => wordsWith(char, p).length)), []),
+    build: () => buildStep(char),
+  };
+  const kind = shuffle(Object.keys(make)).find((k) => !kinds.includes(k)) ?? 'rain';
+  kinds.push(kind);
+  return make[kind]!()!;
+}
+
 /**
  * Собирает урок. known — уже знакомые буквы, weak — те, что пора повторить (самые слабые впереди),
  * hard — который раз ребёнок проходит этот урок (0, 1, 2).
@@ -305,13 +378,11 @@ export function buildLesson(node: PathNode, known: string[], weak: string[], har
   if (node.station.topic === 'family') return buildSyllables(node, hard);
   if (node.station.topic !== 'letter') return buildEndless(node, hard);
   const char = node.station.char!;
-  const plan = MATH[node.unit]!;
   const seen = uniq([...known.filter((c) => ALL.includes(c)), char]);
-  const old = uniq([...weak.filter((c) => ALL.includes(c)), ...shuffle(seen)]).filter((c) => c !== char);
   const used: string[] = [];
-  const review = () => (old.length ? (firstStep(old[used.length % old.length]!, seen, hard, used) ?? rainStep(old[0]!, seen, hard)) : null);
   const place = (p: Place) => placeStep(char, p, seen, hard, used);
   const find = (p: Place) => findStep(char, p, used);
+  const rain = () => rainStep(char, seen, hard);
   // Не каждая буква бывает в начале, в середине и в конце: берём то, что есть
   const spots = PLACES.filter((p) => wordsWith(char, p).length);
   // Собрать слово по бледному образцу: ребёнок подбирает буквы по форме, читать ещё не нужно
@@ -319,28 +390,50 @@ export function buildLesson(node: PathNode, known: string[], weak: string[], har
     const step = orderStep(seen, used, char, 5);
     return step.kind === 'word' ? { ...step, guide: true } : step;
   };
-  const math = () => mathSteps(plan, 1, hard);
-  let steps: Step[];
+  const math = mathSteps(MATH[node.unit]!, 1, hard)[0]!;
 
   // Здесь только буквы. Слоги и чтение — в отдельном разделе после азбуки.
-  if (node.level === 1) {
-    // Знакомимся: пишем букву, ловим её, находим в словах
-    steps = real([traceStep(char, hard), find(spots[0]!), rainStep(char, seen, hard), firstStep(char, seen, hard, used) ?? place(spots[0]!), ...math(), traceStep(char, hard), review()]);
-  } else if (node.level < LEVELS) {
-    // Ступеньки 2, 3 и 4: буква в начале, в середине и в конце слова
-    const p = PLACES[node.level - 2]!;
-    const n = wordsWith(char, p).length;
-    steps = n
-      ? real([find(p), place(p), rainStep(char, seen, hard), n > 2 ? find(p) : copy(), ...math(), n > 3 ? place(p) : review(), pairsStep([char, ...old])])
-      : // В русском буква здесь не бывает (или нет картинки): закрепляем её по-другому
-        real([traceStep(char, hard), copy(), rainStep(char, seen, hard), find(pick(spots)), ...math(), review(), copy()]);
-  } else {
-    // Проверка: счёт и всё, что выросло
-    const digit = node.station.digit;
-    steps = real([digit ? traceStep(digit, hard) : null, ...mathSteps(plan, digit ? 2 : 3, hard), pairsStep([char, ...old]), find(pick(spots)), copy(), review()]);
-  }
-  while (steps.length < MIN) steps.push(...real([find(pick(spots)), ...math()]));
-  return steps.slice(0, 8);
+  const byLevel: Record<number, (Step | null)[]> = {
+    // Знакомство: обводим, собираем из деталей, ловим, находим в слове
+    1: [traceStep(char, hard), buildStep(char), rain(), find(spots[0]!), traceStep(char, hard)],
+    // В начале слова
+    2: spots.includes('start')
+      ? [find('start'), place('start'), fontsStep(char), firstStep(char, seen, hard, used), writeStep(char)]
+      : [traceStep(char, hard), copy(), fontsStep(char), find(spots[0]!), writeStep(char)],
+    // В середине и в конце слова
+    3: spots.some((p) => p !== 'start')
+      ? [...spots.filter((p) => p !== 'start').flatMap((p) => [find(p), place(p)]), rain()]
+      : [find('start'), copy(), rain(), buildStep(char), place('start')],
+    // Пишу сам и отличаю от похожих
+    4: [writeStep(char), oddStep(char), buildStep(char), fontsStep(char), writeStep(char)],
+    // Вспоминаю: новая буква вперемешку со старыми
+    5: [writeStep(char), fontsStep(char), oddStep(char)],
+  };
+  const last = node.level === LEVELS;
+  const own = real(byLevel[node.level]!);
+  const spare = [rain, copy, () => fontsStep(char), () => buildStep(char), () => find(pick(spots))];
+
+  // Возвраты: своя очередь у каждой старой буквы, на пятой ступеньке приходят все сразу
+  const due = dueFor(char);
+  const shaky = weak.filter((c) => ALL.includes(c) && c !== char && !due.includes(c));
+  const back = last ? due : uniq([due[(node.level - 1) % Math.max(1, due.length)], shaky[node.level - 1] ?? due[node.level % Math.max(1, due.length)]].filter((c): c is string => !!c));
+  const kinds: string[] = [];
+  const old = back.map((c) => recall(c, seen, kinds));
+
+  const want = LETTER_TASKS - 1 - old.length;
+  for (let i = 0; own.length < want; i++) own.push(...real([spare[i % spare.length]!()]));
+  // Чередуем новое со старым; на пятой ступеньке вместо счёта — цифра, если её черёд
+  const digit = node.station.digit;
+  const steps = own.slice(0, want);
+  old.forEach((s, i) => steps.splice(Math.min(steps.length, last ? 1 + i * 2 : 2 + i * 3), 0, s));
+  steps.splice(4, 0, last && digit ? traceStep(digit, hard) : math);
+  return steps;
+}
+
+/** Короткое закрепление, если буква пока даётся трудно */
+export function buildExtra(char: string, known: string[]): Step[] {
+  const spots = PLACES.filter((p) => wordsWith(char, p).length);
+  return real([traceStep(char), rainStep(char, known), findStep(char, spots[0]!, []), buildStep(char), fontsStep(char)]);
 }
 
 /** Поезд, в котором не хватает только вагона с нужным слогом; остальные уже стоят на месте */
@@ -420,14 +513,14 @@ function buildEndless(node: PathNode, hard: number): Step[] {
 export function buildWatering(weak: string[], known: string[]): Step[] {
   const letters = weak.filter((c) => ALL.includes(c));
   const used: string[] = [];
-  const steps = letters.slice(0, 5).map((c, i) => (i % 3 === 0 ? findStep(c, pick(PLACES.filter((p) => wordsWith(c, p).length)), used)! : i % 3 === 1 ? rainStep(c, known) : traceStep(c)));
+  const steps = letters.slice(0, 5).map((c, i) => (i % 3 === 0 ? findStep(c, pick(PLACES.filter((p) => wordsWith(c, p).length)), used)! : i % 3 === 1 ? rainStep(c, known) : writeStep(c)));
   weak.filter((c) => !ALL.includes(c)).slice(0, 2).forEach((c) => steps.push(traceStep(c)));
   const pairs = pairsStep(letters);
   if (pairs) steps.push(pairs);
   return steps.slice(0, 7);
 }
 
-export type GameKind = 'trace' | 'rain' | 'word' | 'syllables' | 'read' | 'jam' | 'scales' | 'crow';
+export type GameKind = 'trace' | 'build' | 'odd' | 'rain' | 'word' | 'syllables' | 'read' | 'jam' | 'scales' | 'crow';
 /** Свободная игра: пять заданий одного вида */
 export function buildFree(game: GameKind, known: string[], max: number): Step[] {
   const letters = known.filter((c) => ALL.includes(c));
@@ -435,6 +528,8 @@ export function buildFree(game: GameKind, known: string[], max: number): Step[] 
   const used: string[] = [];
   return pool.map((c, i) => {
     if (game === 'trace') return traceStep([...LETTERS, ...DIGITS].map((g) => g.char).filter((x) => !known.includes(x))[i] ?? c);
+    if (game === 'build') return buildStep(c);
+    if (game === 'odd') return i % 2 ? fontsStep(c) : oddStep(c);
     if (game === 'rain') return rainStep(c, known);
     if (game === 'word') return holesStep(easy(WORDS.filter((w) => w.upper.length >= 3 && w.upper.length <= 6), letters, used, 12)!, [], i < 2 ? 1 : i < 4 ? 2 : 3, letters);
     if (game === 'syllables') return syllablesStep(letters, used, undefined, i < 3 ? 2 : 3)!;
@@ -446,7 +541,7 @@ export function buildFree(game: GameKind, known: string[], max: number): Step[] 
 
 /** Какие буквы и цифры проверяет задание */
 export function charsOf(step: Step): string[] {
-  if (step.kind === 'trace' || step.kind === 'first' || step.kind === 'find') return [step.char];
+  if (step.kind === 'trace' || step.kind === 'first' || step.kind === 'find' || step.kind === 'write' || step.kind === 'build' || step.kind === 'fonts' || step.kind === 'odd') return [step.char];
   if (step.kind === 'rain') return [...step.char];
   if (step.kind === 'pairs') return step.chars;
   if (step.kind === 'blend') return [...step.a, ...step.b];

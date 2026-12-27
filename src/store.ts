@@ -30,10 +30,14 @@ export type State = {
   wear: Partial<Record<Slot, string>>;
   /** Виды заданий, которые ребёнок уже освоил: сколько раз показывали руку-подсказку */
   taught: Record<string, number>;
+  /** Задания на букву, пока идут её пять ступенек: сколько всего и сколько с ошибкой */
+  tally: Record<string, { n: number; bad: number }>;
+  /** Буквы, которым нужно короткое закрепление */
+  shaky: string[];
 };
 
 const KEY = 'azbuka-na-gryadke/v1';
-const EMPTY = { planted: [], flowers: 0, levels: {}, startUnit: 0, suns: 0, days: [], today: { day: '', lessons: 0 }, strength: {}, gifts: [], wear: {}, taught: {} };
+const EMPTY = { planted: [], flowers: 0, levels: {}, startUnit: 0, suns: 0, days: [], today: { day: '', lessons: 0 }, strength: {}, gifts: [], wear: {}, taught: {}, tally: {}, shaky: [] };
 const INITIAL: State = { ...EMPTY, sound: true, max: 5, goal: 2 };
 
 let state = INITIAL;
@@ -103,6 +107,20 @@ export function practise(chars: string[], ok: boolean) {
   setState({ strength });
 }
 
+/** Больше двух ошибок на десять заданий — букву стоит закрепить ещё раз */
+const SHAKY = 0.2;
+export function tallyLetter(char: string, ok: boolean) {
+  const old = state.tally[char] ?? { n: 0, bad: 0 };
+  setState({ tally: { ...state.tally, [char]: { n: old.n + 1, bad: old.bad + (ok ? 0 : 1) } } });
+}
+/** Пятая ступенька пройдена: решаем, нужна ли букве помощь */
+export function closeLetter(char: string) {
+  const { [char]: t, ...tally } = state.tally;
+  const weak = !!t && t.bad / t.n > SHAKY;
+  setState({ tally, shaky: weak && !state.shaky.includes(char) ? [...state.shaky, char] : state.shaky });
+}
+export const settleLetter = (char: string) => setState({ shaky: state.shaky.filter((c) => c !== char) });
+
 /** Посаженные буквы, которые пора полить, самые забытые впереди */
 export function thirsty(s: State = state): string[] {
   const now = dayKey();
@@ -110,7 +128,9 @@ export function thirsty(s: State = state): string[] {
     const x = s.strength[c];
     return x ? WAIT[x.s]! - gap(x.day, now) : 0;
   };
-  return s.planted.filter((c) => left(c) <= 0).sort((a, b) => left(a) - left(b));
+  // Трудные буквы просят воды первыми
+  const first = (c: string) => (s.shaky.includes(c) ? -100 : left(c));
+  return s.planted.filter((c) => first(c) <= 0).sort((a, b) => first(a) - first(b));
 }
 
 export const levelOf = (s: State, node: PathNode) => s.levels[node.id] ?? 0;

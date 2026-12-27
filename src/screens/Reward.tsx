@@ -128,6 +128,22 @@ export function RewardScreen({ reward, sunsBefore, station, onAgain, onHome }: P
   );
 }
 
+/** Буква пока даётся трудно: предлагаем пять коротких заданий, без укора и без обязательства */
+export function ExtraScreen({ char, onStart, onLater }: { char: string; onStart: () => void; onLater: () => void }) {
+  const { s } = useScale();
+  return (
+    <View style={{ flex: 1, backgroundColor: C.lilac, alignItems: 'center', justifyContent: 'center', gap: 20 * s, padding: 24 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 * s }}>
+        <Hedgehog width={170 * s} />
+        <View style={{ width: 120 * s, height: 120 * s, borderRadius: 36 * s, backgroundColor: C.sun, alignItems: 'center', justifyContent: 'center' }}><T size={78 * s} color={C.tomatoDeep}>{char}</T></View>
+      </View>
+      <T size={30 * s}>{`Поиграем с буквой ${char} ещё чуть-чуть?`}</T>
+      <BigButton title="Поиграем" icon="next" onPress={onStart} />
+      <BigButton title="Потом" color={C.beet} onPress={onLater} />
+    </View>
+  );
+}
+
 /** Корзинка: три касания — и внутри наряд для ёжика */
 export function BasketScreen({ gift, onOpen, onHome }: { gift: Gift | null; onOpen: () => void; onHome: () => void }) {
   const { s } = useScale();

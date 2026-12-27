@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Text, View } from 'react-native';
 import { sfx } from '../audio';
+import { Build } from '../games/Build';
 import { Caterpillar } from '../games/Caterpillar';
 import { CrowGame } from '../games/Crow';
 import { Blend } from '../games/Blend';
 import { Find } from '../games/Find';
 import { First } from '../games/First';
+import { Fonts } from '../games/Fonts';
 import { Jam } from '../games/Jam';
+import { Odd } from '../games/Odd';
 import { Pairs } from '../games/Pairs';
 import { Rain } from '../games/Rain';
 import { Read } from '../games/Read';
@@ -14,8 +17,9 @@ import { Row } from '../games/Row';
 import { Scales } from '../games/Scales';
 import { Syllables } from '../games/Syllables';
 import { Trace } from '../games/Trace';
+import { Write } from '../games/Write';
 import { charsOf, type Step } from '../progress/lessons';
-import { needsTeaching, practise, taught } from '../store';
+import { needsTeaching, practise, tallyLetter, taught } from '../store';
 import { C, F } from '../theme';
 import { Hedgehog, PopIn } from '../ui/Art';
 import { LessonContext } from '../ui/Frame';
@@ -29,6 +33,10 @@ function Play({ step, onDone }: { step: Step; onDone: (mistakes: number) => void
     case 'first': return <First {...step} onDone={onDone} />;
     case 'pairs': return <Pairs {...step} onDone={onDone} />;
     case 'word': return <Caterpillar {...step} onDone={onDone} />;
+    case 'write': return <Write {...step} onDone={onDone} />;
+    case 'build': return <Build {...step} onDone={onDone} />;
+    case 'fonts': return <Fonts {...step} onDone={onDone} />;
+    case 'odd': return <Odd {...step} onDone={onDone} />;
     case 'find': return <Find {...step} onDone={onDone} />;
     case 'blend': return <Blend {...step} onDone={onDone} />;
     case 'syllables': return <Syllables {...step} onDone={onDone} />;
@@ -41,13 +49,13 @@ function Play({ step, onDone }: { step: Step; onDone: (mistakes: number) => void
 }
 
 /** Случайный промах по капле или лишняя ягода — ещё не ошибка */
-const forgiven = (kind: Step['kind']) => (kind === 'rain' || kind === 'jam' || kind === 'scales' ? 1 : 0);
+const forgiven = (kind: Step['kind']) => (kind === 'rain' || kind === 'fonts' || kind === 'odd' || kind === 'jam' || kind === 'scales' ? 1 : 0);
 const MAX_AGAIN = 3;
 
-type Props = { steps: Step[]; onQuit: () => void; onFinish: (failed: number) => void };
+type Props = { steps: Step[]; /** Буква, которую сейчас учат: по ней считаем точность */ focus?: string; onQuit: () => void; onFinish: (failed: number) => void };
 
 /** Проводит по заданиям. Что не получилось, возвращается в конце урока ещё раз. */
-export function Lesson({ steps, onQuit, onFinish }: Props) {
+export function Lesson({ steps, focus, onQuit, onFinish }: Props) {
   const { s } = useScale();
   const [queue, setQueue] = useState(() => steps.map((step) => ({ step, again: false })));
   const [at, setAt] = useState(0);
@@ -73,6 +81,7 @@ export function Lesson({ steps, onQuit, onFinish }: Props) {
     const { step, again } = queue[at]!;
     const ok = mistakes <= forgiven(step.kind);
     practise(charsOf(step), ok);
+    if (focus && !again && charsOf(step).includes(focus)) tallyLetter(focus, ok);
     if (needsTeaching(step.kind)) taught(step.kind);
     let next = queue;
     if (ok || again) setRight(right + 1);

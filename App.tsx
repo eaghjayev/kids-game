@@ -1,4 +1,8 @@
 import { BalsamiqSans_700Bold } from '@expo-google-fonts/balsamiq-sans/700Bold';
+import { Comfortaa_700Bold } from '@expo-google-fonts/comfortaa/700Bold';
+import { Neucha_400Regular } from '@expo-google-fonts/neucha/400Regular';
+import { Oswald_600SemiBold } from '@expo-google-fonts/oswald/600SemiBold';
+import { PTSerif_700Bold } from '@expo-google-fonts/pt-serif/700Bold';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -6,27 +10,28 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, BackHandler } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { initAudio } from './src/audio';
-import { LEVELS, buildFree, buildLesson, buildWatering, traceStep, type GameKind, type PathNode, type Station, type Step } from './src/progress/lessons';
+import { LEVELS, buildExtra, buildFree, buildLesson, buildWatering, traceStep, type GameKind, type PathNode, type Station, type Step } from './src/progress/lessons';
 import { GamesScreen } from './src/screens/Games';
 import { GardenScreen } from './src/screens/Garden';
 import { HeroScreen } from './src/screens/Hero';
 import { Lesson } from './src/screens/Lesson';
 import { Parents } from './src/screens/Parents';
 import { PathScreen } from './src/screens/Path';
-import { BasketScreen, RewardScreen } from './src/screens/Reward';
-import { finishLesson, getState, giftOf, knownChars, levelOf, loadState, openBasket, thirsty, type Reward } from './src/store';
+import { BasketScreen, ExtraScreen, RewardScreen } from './src/screens/Reward';
+import { closeLetter, finishLesson, getState, giftOf, knownChars, levelOf, loadState, openBasket, settleLetter, thirsty, type Reward } from './src/store';
 import { ND } from './src/ui/Art';
 import { Tabs, type Tab } from './src/ui/Tabs';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 /** Откуда начат урок: тропинка, свободная игра, полив или одна буква с грядки */
-type Source = { from: 'path'; node: PathNode } | { from: 'game'; game: GameKind } | { from: 'water' } | { from: 'bed'; char: string };
+type Source = { from: 'path'; node: PathNode } | { from: 'game'; game: GameKind } | { from: 'water' } | { from: 'extra'; char: string } | { from: 'bed'; char: string };
 type Scene =
   | { place: 'tabs' }
   | { place: 'parents' }
   | { place: 'lesson'; key: number; source: Source; steps: Step[] }
   | { place: 'reward'; key: number; source: Source; reward: Reward; before: number; station?: Station }
+  | { place: 'extra'; char: string }
   | { place: 'basket'; node: PathNode };
 
 function stepsFor(source: Source): Step[] {
@@ -34,6 +39,7 @@ function stepsFor(source: Source): Step[] {
   const known = knownChars(s);
   if (source.from === 'path') return buildLesson(source.node, known, thirsty(s), Math.min(2, levelOf(s, source.node)));
   if (source.from === 'game') return buildFree(source.game, known, s.max);
+  if (source.from === 'extra') return buildExtra(source.char, known);
   if (source.from === 'water') return buildWatering(thirsty(s), known);
   return [traceStep(source.char)];
 }
@@ -47,7 +53,7 @@ function FadeIn({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
-  const [fonts, fontError] = useFonts({ BalsamiqSans_700Bold });
+  const [fonts, fontError] = useFonts({ BalsamiqSans_700Bold, PTSerif_700Bold, Comfortaa_700Bold, Neucha_400Regular, Oswald_600SemiBold });
   const [loaded, setLoaded] = useState(false);
   const [scene, setScene] = useState<Scene>({ place: 'tabs' });
   const [tab, setTab] = useState<Tab>('path');
@@ -79,10 +85,12 @@ export default function App() {
   const start = (source: Source) => setScene({ place: 'lesson', key: Date.now(), source, steps: stepsFor(source) });
   const finish = (source: Source, mistakes: number) => {
     if (source.from === 'bed') return home();
+    if (source.from === 'extra') settleLetter(source.char);
     const s = getState();
     const node = source.from === 'path' ? source.node : undefined;
     const station = node?.level === LEVELS && !levelOf(s, node) ? node.station : undefined;
     const before = s.suns;
+    if (station?.char) closeLetter(station.char);
     setScene({ place: 'reward', key: Date.now(), source, before, station, reward: finishLesson({ node, mistakes, free: source.from === 'game' }) });
   };
 
@@ -101,9 +109,11 @@ export default function App() {
           </>
         );
       case 'lesson':
-        return <Lesson steps={scene.steps} onQuit={home} onFinish={(m) => finish(scene.source, m)} />;
+        return <Lesson steps={scene.steps} focus={scene.source.from === 'path' ? scene.source.node.station.char : undefined} onQuit={home} onFinish={(m) => finish(scene.source, m)} />;
       case 'reward':
-        return <RewardScreen reward={scene.reward} sunsBefore={scene.before} station={scene.station} onHome={home} onAgain={scene.source.from === 'game' ? () => start(scene.source) : undefined} />;
+        return <RewardScreen reward={scene.reward} sunsBefore={scene.before} station={scene.station} onHome={() => (scene.station?.char && getState().shaky.includes(scene.station.char) ? setScene({ place: 'extra', char: scene.station.char }) : home())} onAgain={scene.source.from === 'game' ? () => start(scene.source) : undefined} />;
+      case 'extra':
+        return <ExtraScreen char={scene.char} onStart={() => start({ from: 'extra', char: scene.char })} onLater={home} />;
       case 'basket':
         return <BasketScreen gift={giftOf(scene.node)} onOpen={() => openBasket(scene.node)} onHome={home} />;
       case 'parents':

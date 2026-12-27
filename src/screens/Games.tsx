@@ -84,6 +84,16 @@ export function GamesScreen({ onOpen }: { onOpen: (p: GameKind) => void }) {
           <Art xml={CROW} box={CROW_BOX} width={132 * s} />
           <View style={{ position: 'absolute', right: 6 * s, bottom: 22 * s, flexDirection: 'row' }}><Pic name="яблоко" size={36 * s} /><Pic name="яблоко" size={36 * s} /></View>
         </Row>
+        <Row onOpen={onOpen} id="build" title="Собери букву" color={C.sun}>
+          <Vine char="Р" size={96 * s} />
+        </Row>
+        <Row onOpen={onOpen} id="odd" title="Похожие буквы" color={C.pink} flip>
+          <View style={{ flexDirection: 'row', gap: 6 * s }}>
+            {['Ш', 'Щ', 'Ш'].map((l, i) => (
+              <View key={i} style={{ width: 52 * s, height: 58 * s, borderRadius: 14 * s, backgroundColor: i === 1 ? C.sun : C.milk, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontFamily: F.bold, fontSize: 34 * s, lineHeight: 42 * s, color: C.ink }}>{l}</Text></View>
+            ))}
+          </View>
+        </Row>
         <Row onOpen={onOpen} id="syllables" title="Паровоз из слогов" color={C.sky}>
           <View style={{ flexDirection: 'row', gap: 6 * s }}>
             {['ЛУ', 'НА'].map((l, i) => (

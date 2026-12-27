@@ -65,19 +65,23 @@ function mix(a: string, b: string, part: number): string {
   return `rgb(${[0, 1, 2].map((i) => Math.round(at(a, i) * part + at(b, i) * (1 - part))).join(',')})`;
 }
 
-const STAGES = ['Знакомство', 'В начале слова', 'В середине слова', 'В конце слова', 'Проверка'];
+const STAGES = ['Знакомство', 'В начале слова', 'В середине и в конце', 'Пишу сам', 'Вспоминаю'];
 const titleOf = (n: PathNode) => (n.kind === 'basket' ? 'Корзинка' : `${n.station.char ? `Буква ${n.station.char}: ${STAGES[n.level - 1]}` : n.station.topic === 'family' ? `Слоги ${n.station.label}` : `Этап ${n.station.id.slice(1, -1)}`}, ступенька ${n.level}`);
 
-/** Что ждёт на ступеньке: сама буква, её место в слове (начало, середина, конец), проверка */
+/** Что ждёт на ступеньке: сама буква, её место в слове, письмо, повторение */
 function Sign({ node, color }: { node: PathNode; color: string }) {
   const { s } = useScale();
   const text = (t: string, size = 30) => <Text style={{ fontFamily: F.bold, fontSize: size * s, lineHeight: size * 1.24 * s, color }}>{t}</Text>;
   if (!node.station.char) return text(String(node.level));
   if (node.level === 1) return text(node.station.char);
   if (node.level === LEVELS) return <Pic name="тыква" size={34 * s} />;
+  if (node.level === 4) return <Pic name="карандаш" size={34 * s} />;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 * s }}>
-      {[2, 3, 4].map((k) => <View key={k} style={{ width: (k === node.level ? 20 : 11) * s, height: (k === node.level ? 20 : 11) * s, borderRadius: 5 * s, backgroundColor: color, opacity: k === node.level ? 1 : 0.55 }} />)}
+      {[0, 1, 2].map((k) => {
+        const lit = node.level === 2 ? k === 0 : k > 0;
+        return <View key={k} style={{ width: (lit ? 17 : 11) * s, height: (lit ? 17 : 11) * s, borderRadius: 5 * s, backgroundColor: color, opacity: lit ? 1 : 0.55 }} />;
+      })}
     </View>
   );
 }

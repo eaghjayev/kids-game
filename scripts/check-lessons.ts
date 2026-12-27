@@ -2,8 +2,9 @@
 // Запуск: npm run check:lessons
 import { DIGITS, GLYPHS, LETTERS } from '../src/data/letters.ts';
 import { WORD, WORDS } from '../src/data/words.ts';
+import { difference, partAt, partsOf, SAME } from '../src/data/parts.ts';
 import { streakOf } from '../src/progress/days.ts';
-import { buildFree, buildLesson, buildWatering, charsOf, ENDLESS_FROM, LETTER_UNITS, ORDER, unitAt, UNIT_NODES, type GameKind, type Step } from '../src/progress/lessons.ts';
+import { buildExtra, buildFree, dueFor, FONT_COUNT, LETTER_TASKS, buildLesson, buildWatering, charsOf, ENDLESS_FROM, LETTER_UNITS, ORDER, unitAt, UNIT_NODES, type GameKind, type Step } from '../src/progress/lessons.ts';
 
 const errors = new Set<string>();
 const need = (ok: boolean, text: string) => ok || errors.add(text);
@@ -16,6 +17,16 @@ function check(s: Step, at: string) {
   if (s.kind === 'rain') need(s.others.length >= 2 && !s.others.includes(s.char) && distinct(s.others), id);
   if (s.kind === 'first') need(s.options.includes(s.char) && distinct(s.options) && s.options.length >= 3 && WORD.get(s.word)!.upper[0] === s.char, id);
   if (s.kind === 'find') need(WORD.get(s.word)!.upper.includes(s.char) && s.word.length >= 2, id);
+  if (s.kind === 'write') need(GLYPHS.has(s.char), id);
+  if (s.kind === 'build') {
+    // Все детали буквы есть, лишние не подходят ни на одно место
+    const own = partsOf(s.char);
+    const mine = s.tiles.filter((r) => r.char === s.char && own[r.part]);
+    need(own.length >= 2 && own.every((_, i) => s.tiles.some((r) => r.char === s.char && r.part === i)) && s.tiles.length === own.length + 2, id);
+    s.tiles.filter((r) => !mine.includes(r)).forEach((r) => need(own.every((p) => difference(p, partAt(r)) >= SAME * 1.5), `лишняя деталь похожа ${id}`));
+  }
+  if (s.kind === 'fonts') need(s.cells.length === 9 && s.cells.filter((c) => c.char === s.char).length === 4 && s.cells.every((c) => c.font >= 0 && c.font < FONT_COUNT), id);
+  if (s.kind === 'odd') need(s.rows.length === 3 && s.rows.every((r) => r.letters.length === 4 && r.letters.filter((l) => l === r.letters[r.odd]).length === 1 && new Set(r.letters).size === 2), id);
   if (s.kind === 'pairs') need(new Set(s.chars).size === 3, id);
   if (s.kind === 'word') {
     const want = s.holes.map((i) => s.word[i]!.toUpperCase());
@@ -59,6 +70,12 @@ for (let run = 0; run < 60; run++) {
       steps.forEach((s) => { check(s, n.id); kinds[s.kind] = (kinds[s.kind] ?? 0) + 1; });
       // В азбуке нет ни слогов, ни чтения: они начинаются после неё
       if (u < LETTER_UNITS) need(!steps.some((s) => s.kind === 'blend' || s.kind === 'syllables' || s.kind === 'read' || (s.kind === 'rain' && s.char.length > 1)), `слоги в азбуке ${n.id}`);
+      if (u < LETTER_UNITS) {
+        const c = n.station.char!;
+        need(steps.length === LETTER_TASKS, `заданий ${n.id}: ${steps.length}`);
+        // На пятой ступеньке возвращаются буквы через 1, 3, 7 и 14 станций
+        if (n.level === 5) need(dueFor(c).every((d) => steps.some((s) => charsOf(s).includes(d))), `нет возврата ${n.id}`);
+      }
       if (u >= LETTER_UNITS && u < ENDLESS_FROM && run % 3 === 0) need(steps.filter((s) => s.kind === 'blend' || s.kind === 'syllables' || s.kind === 'read' || s.kind === 'rain' || s.kind === 'word').length >= 5, `мало слогов ${n.id}`);
       total += steps.length;
       // Новые буквы не появляются раньше своей станции
@@ -66,8 +83,9 @@ for (let run = 0; run < 60; run++) {
       if (n.level === 1 && n.station.char) known.push(n.station.char);
     }
   }
+  known.filter((c) => ALL.includes(c)).forEach((c) => buildExtra(c, known).forEach((s) => check(s, 'закрепление')));
   buildWatering(known, known).forEach((s) => check(s, 'полив'));
-  for (const g of ['trace', 'rain', 'word', 'syllables', 'read', 'jam', 'scales', 'crow'] as GameKind[]) for (const k of [[], known]) {
+  for (const g of ['trace', 'build', 'odd', 'rain', 'word', 'syllables', 'read', 'jam', 'scales', 'crow'] as GameKind[]) for (const k of [[], known]) {
     const f = buildFree(g, k, run % 2 ? 5 : 10);
     need(f.length === 5, `свободная ${g}`);
     f.forEach((s) => check(s, g));

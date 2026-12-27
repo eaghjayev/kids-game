@@ -60,10 +60,10 @@ const LOOKAHEAD = 9;
  * Насколько продвинулся палец по штриху. Вперёд смотрим недалеко,
  * чтобы нельзя было перепрыгнуть петлю, но дрожащая рука не мешала.
  */
-export function advance(pts: Pt[], index: number, finger: Pt): number {
+export function advance(pts: Pt[], index: number, finger: Pt, tolerance = TOLERANCE): number {
   let next = index;
   for (let i = index; i <= Math.min(index + LOOKAHEAD, pts.length - 1); i++) {
-    if (Math.hypot(pts[i]!.x - finger.x, pts[i]!.y - finger.y) <= TOLERANCE) next = i;
+    if (Math.hypot(pts[i]!.x - finger.x, pts[i]!.y - finger.y) <= tolerance) next = i;
   }
   return next;
 }

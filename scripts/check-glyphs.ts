@@ -11,6 +11,13 @@ for (const g of [...LETTERS, ...DIGITS]) {
     let i = 0;
     if (!isDot(pts)) pts.forEach((p, n) => (i = advance(pts, i, { x: p.x + 9 * Math.sin(n), y: p.y + 9 * Math.cos(n * 1.7) })));
     else i = pts.length - 1;
+    // Письмо без дорожки: допуск больше, но петлю всё равно нельзя перепрыгнуть одним касанием
+    let w = 0;
+    if (!isDot(pts)) pts.forEach((p, n) => (w = advance(pts, w, { x: p.x + 14 * Math.sin(n / 3), y: p.y + 14 * Math.cos(n / 4) }, 21)));
+    if (!isDot(pts) && w < pts.length - 1) {
+      bad++;
+      console.log('✗ письмо', g.char, s + 1, w, pts.length - 1);
+    }
     // Одно касание в начале не должно проводить штрих целиком
     const jump = !isDot(pts) && advance(pts, 0, pts[0]!) > 6;
     if (out || i < pts.length - 1 || jump) {
