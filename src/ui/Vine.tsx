@@ -58,13 +58,13 @@ export const VIEW = '-8 -6 116 144';
 export const RATIO = 144 / 116;
 
 /** stroke/index — где сейчас ребёнок; по умолчанию буква уже выросла целиком. */
-export function Vine({ char, size, stroke = 99, index = 0, furrow }: { char: string; size: number; stroke?: number; index?: number; furrow?: boolean }) {
+export function Vine({ char, size, stroke = 99, index = 0, furrow, faint }: { char: string; size: number; stroke?: number; index?: number; furrow?: boolean; faint?: boolean }) {
   const strokes = strokesOf(char);
   const active = strokes[stroke];
   return (
     <Svg width={size} height={size * RATIO} viewBox={VIEW} style={{ pointerEvents: 'none' }}>
       {furrow ? strokes.map((pts, i) => <Path key={i} d={toPath(pts)} fill="none" stroke={C.soilDark} strokeWidth={21} strokeLinecap="round" strokeLinejoin="round" />) : null}
-      {furrow && active ? active.filter((_, i) => i > index && i % 4 === 0).map((p, i) => <Circle key={i} cx={p.x} cy={p.y} r={2.4} fill={C.milk} />) : null}
+      {furrow && active && !faint ? active.filter((_, i) => i > index && i % 4 === 0).map((p, i) => <Circle key={i} cx={p.x} cy={p.y} r={2.4} fill={C.milk} />) : null}
       {strokes.map((pts, i) => (i <= stroke ? <VineStroke key={i} pts={pts} index={i} upto={i < stroke ? pts.length - 1 : index} /> : null))}
     </Svg>
   );

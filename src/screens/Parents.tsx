@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { hasRussianVoice, hush, say } from './audio';
-import { int, shuffle } from './data/russian';
-import { resetProgress, setState, useStore } from './store';
-import { C, F } from './theme';
-import { Press, RoundButton } from './ui/Press';
+import { hasRussianVoice, hush, say } from '../audio';
+import { int, shuffle } from '../data/russian';
+import { UNITS } from '../progress/lessons';
+import { resetProgress, setState, useStore } from '../store';
+import { C, F } from '../theme';
+import { Press, RoundButton } from '../ui/Press';
 
 const T = ({ children, size = 20, color = C.ink }: { children: ReactNode; size?: number; color?: string }) => (
   <Text style={{ fontFamily: F.bold, fontSize: size, lineHeight: size * 1.3, color }}>{children}</Text>
 );
 
 const Choice = ({ on, title, onPress, color = C.leafDeep }: { on: boolean; title: string; onPress: () => void; color?: string }) => (
-  <Press label={title} onPress={onPress} style={{ minHeight: 52, minWidth: 92, paddingHorizontal: 20, borderRadius: 26, backgroundColor: on ? color : C.white, alignItems: 'center', justifyContent: 'center' }}>
+  <Press label={title} onPress={onPress} style={{ minHeight: 52, minWidth: 64, paddingHorizontal: 18, borderRadius: 26, backgroundColor: on ? color : C.white, alignItems: 'center', justifyContent: 'center' }}>
     <T color={on ? C.milk : C.ink}>{title}</T>
   </Press>
 );
@@ -36,8 +37,8 @@ function Gate({ onOpen }: { onOpen: () => void }) {
 }
 
 const Row = ({ title, children }: { title: string; children: ReactNode }) => (
-  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 56 }}>
-    <View style={{ flex: 1 }}><T>{title}</T></View>
+  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, minHeight: 56 }}>
+    <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 130 }}><T>{title}</T></View>
     {children}
   </View>
 );
@@ -52,6 +53,8 @@ export function Parents({ onHome }: { onHome: () => void }) {
     hush();
     hasRussianVoice().then(setVoice);
   }, []);
+  // Слабые места видны только взрослым
+  const weak = state.planted.filter((c) => (state.strength[c]?.s ?? 1) === 0);
   const toggle = { trackColor: { true: C.leaf, false: '#D8B9C8' }, thumbColor: C.white };
 
   return (
@@ -63,7 +66,19 @@ export function Parents({ onHome }: { onHome: () => void }) {
       <ScrollView contentContainerStyle={{ padding: 22, paddingBottom: inset.bottom + 30, gap: 14, width: '100%', maxWidth: 620, alignSelf: 'center' }}>
         {!open ? <Gate onOpen={() => setOpen(true)} /> : (
           <>
-            <Row title="Считаем до">
+            <Row title="Уроков в день">
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {([1, 2, 3] as const).map((n) => <Choice key={n} on={state.goal === n} title={String(n)} onPress={() => setState({ goal: n })} />)}
+              </View>
+            </Row>
+            <View style={{ gap: 10 }}>
+              <T>С каких букв начать тропинку</T>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {UNITS.map((u) => <Choice key={u.index} on={state.startUnit === u.index} title={u.letters.join(' ')} onPress={() => setState({ startUnit: u.index })} />)}
+              </View>
+              <T size={17}>Если ребёнок уже знает первые буквы, выберите ряд подальше. Уроки до него останутся открытыми.</T>
+            </View>
+            <Row title="В играх считаем до">
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Choice on={state.max === 5} title="5" onPress={() => setState({ max: 5 })} />
                 <Choice on={state.max === 10} title="10" onPress={() => setState({ max: 10 })} />
@@ -77,13 +92,14 @@ export function Parents({ onHome }: { onHome: () => void }) {
             </Row>
             {asking ? (
               <View style={{ gap: 12 }}>
-                <T>Удалить все посаженные буквы и подсолнухи? Вернуть их не получится.</T>
+                <T>Удалить всю тропинку, буквы, солнышки и наряды? Вернуть их не получится.</T>
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   <Choice on title="Удалить" color={C.tomatoDeep} onPress={() => { resetProgress(); setAsking(false); }} />
                   <Choice on={false} title="Оставить" onPress={() => setAsking(false)} />
                 </View>
               </View>
             ) : null}
+            {weak.length ? <T size={17}>{`Стоит повторить: ${weak.join(', ')}`}</T> : null}
             <T size={17}>Играйте по 10–15 минут и называйте звуки вслух вместе с ребёнком: «б», а не «бэ». Ёжик произносит названия букв, а звуки лучше слышны от вас.</T>
           </>
         )}

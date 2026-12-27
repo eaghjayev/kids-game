@@ -3,13 +3,13 @@ import { PanResponder, Text, View } from 'react-native';
 import { berry, SPROUT } from '../art/characters';
 import { PICTURES } from '../art/pictures';
 import { buzz, note, say, sfx } from '../audio';
-import { DIGITS, GLYPHS, LETTERS } from '../data/letters';
+import { GLYPHS } from '../data/letters';
 import { NUMBER_WORDS, praise } from '../data/russian';
 import { advance, isDot, type Pt } from '../data/strokes';
-import { getState, plant } from '../store';
+import { plant } from '../store';
 import { C, F } from '../theme';
 import { Art, Pic, PopIn, useLater } from '../ui/Art';
-import { Frame } from '../ui/Frame';
+import { Frame, type StepProps } from '../ui/Frame';
 import { useScale } from '../ui/scale';
 import { BigButton } from '../ui/Press';
 import { RATIO, strokesOf, Vine } from '../ui/Vine';
@@ -17,16 +17,8 @@ import { RATIO, strokesOf, Vine } from '../ui/Vine';
 /** По грядке ползёт красный жук — на зелёной лозе его хорошо видно */
 const LADYBUG = PICTURES.жук.replaceAll(C.leafDeep, C.tomatoDeep).replaceAll(C.leaf, C.tomato).replaceAll(C.sun, C.milk);
 
-/** Следующая ещё не посаженная буква (или цифра), начиная с текущей */
-export function nextGlyph(after?: string): string {
-  const { planted } = getState();
-  const row = (after && DIGITS.some((d) => d.char === after) ? DIGITS : LETTERS).map((g) => g.char);
-  const start = after ? row.indexOf(after) + 1 : 0;
-  const order = [...row.slice(start), ...row.slice(0, start)];
-  return order.find((c) => !planted.includes(c)) ?? order[0]!;
-}
-
-export function Trace({ char, onHome, onNext }: { char: string; onHome: () => void; onNext: (char: string) => void }) {
+/** Проведи букву пальцем, и вырастет лоза */
+export function Trace({ char, faint, onDone }: StepProps & { char: string; faint?: boolean }) {
   const { s } = useScale();
   const glyph = GLYPHS.get(char)!;
   const isDigit = !glyph.picture;
@@ -137,17 +129,16 @@ export function Trace({ char, onHome, onNext }: { char: string; onHome: () => vo
     <Frame
       sky={C.sun}
       ground={C.leaf}
-      onHome={onHome}
       mood={grown ? 'joy' : 'happy'}
       sayKey={char}
-      text={grown ? 'Выросло! Сажаем дальше?' : isDigit ? `Проведи жука по цифре ${char}` : `Проведи жука по букве ${char}`}
+      text={grown ? 'Выросло!' : isDigit ? `Проведи жука по цифре ${char}` : `Проведи жука по букве ${char}`}
       voice={grown ? `${glyph.name}. ${glyph.word}` : isDigit ? `Проведи жука по цифре ${glyph.name}` : `Проведи жука по букве ${glyph.name}`}
     >
       <View style={{ flex: 1, margin: 16 * s, marginBottom: 12 * s, backgroundColor: C.soil, borderRadius: 40 * s, padding: 10 * s }}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
           {size > 0 ? (
             <View style={{ width: size, height: size * RATIO }}>
-              <Vine char={char} size={size} stroke={pos.stroke} index={pos.index} furrow />
+              <Vine char={char} size={size} stroke={pos.stroke} index={pos.index} furrow faint={faint} />
               {guide ? <View style={{ position: 'absolute', opacity: 0.45, left: px(guide.x, 8) - bugSize / 2, top: px(guide.y, 6) - bugSize / 2, pointerEvents: 'none' }}><Art xml={LADYBUG} width={bugSize} /></View> : null}
               {bug && !finished ? <View style={{ position: 'absolute', left: px(bug.x, 8) - bugSize / 2, top: px(bug.y, 6) - bugSize / 2, pointerEvents: 'none' }}><Art xml={LADYBUG} width={bugSize} /></View> : null}
               {/* Отдельный слой касаний: координаты пальца всегда считаются от борозды, а не от рисунка под ним */}
@@ -180,7 +171,7 @@ export function Trace({ char, onHome, onNext }: { char: string; onHome: () => vo
                 )}
               </Text>
             </PopIn>
-            <BigButton title="Дальше" icon="next" onPress={() => onNext(nextGlyph(char))} />
+            <BigButton title="Дальше" icon="next" onPress={() => onDone(0)} />
           </>
         ) : (
           <View style={{ alignItems: 'center', marginBottom: 40 * s, pointerEvents: 'none' }}>

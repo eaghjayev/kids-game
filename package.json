@@ -29,6 +29,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
+    "check:lessons": "node --experimental-strip-types scripts/check-lessons.ts",
     "check:glyphs": "node --experimental-strip-types scripts/check-glyphs.ts"
   },
   "private": true

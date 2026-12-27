@@ -1,12 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { berry, JAR_BACK, JAR_FRONT, JAR_LID } from '../art/characters';
 import { buzz, note, say, sfx } from '../audio';
-import { count, int, NUMBER_WORDS, praise, shuffle } from '../data/russian';
-import { useStore } from '../store';
+import { count, NUMBER_WORDS, praise } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, PopIn, useLater, type Mood } from '../ui/Art';
-import { Frame, useRounds } from '../ui/Frame';
+import { Frame, type StepProps } from '../ui/Frame';
 import { useScale } from '../ui/scale';
 import { BigButton, Press } from '../ui/Press';
 
@@ -18,19 +17,12 @@ const JAMS = [
   { name: 'Абрикосовое', color: '#FF9A2E', shade: '#E0761A' },
 ];
 
-export function Jam({ onHome }: { onHome: () => void }) {
+/** Отсчитай столько ягод, сколько на этикетке */
+export function Jam({ goal, jam: kind, onDone }: StepProps & { goal: number; jam: number }) {
   const { s } = useScale();
-  const { max } = useStore();
-  const { round, game, next, restart } = useRounds();
   const later = useLater();
-  const jams = useMemo(() => shuffle(JAMS), [game]);
-  const goals = useMemo(() => {
-    const list = shuffle(Array.from({ length: max - 1 }, (_, i) => i + 2)).slice(0, 5);
-    while (list.length < 5) list.push(int(1, max));
-    return list;
-  }, [game, max]);
-  const goal = goals[Math.min(round, 4)]!;
-  const jam = jams[Math.min(round, 4)]!;
+  const mistakes = useRef(0);
+  const jam = JAMS[kind]!;
   const pile = Math.min(goal + 3, 12);
 
   const [inJar, setInJar] = useState<number[]>([]);
@@ -63,6 +55,7 @@ export function Jam({ onHome }: { onHome: () => void }) {
   const close = () => {
     const n = inJar.length;
     if (n !== goal) {
+      mistakes.current++;
       sfx('nope');
       setMood('think');
       tell(`Тут ${count(n, 'ягода', 'ягоды', 'ягод')}. ${n < goal ? 'Нужно ещё!' : 'Многовато!'}`);
@@ -73,22 +66,16 @@ export function Jam({ onHome }: { onHome: () => void }) {
     setClosed(true);
     setMood('joy');
     tell(`${count(n, 'ягода', 'ягоды', 'ягод')}. ${praise()}`);
-    later(() => {
-      setInJar([]);
-      setClosed(false);
-      setMood('happy');
-      setText(null);
-      next();
-    }, 2400);
+    later(() => onDone(mistakes.current), 2200);
   };
 
   const u = 1.18 * s; // точка банки → точка экрана
   const b = 40 * u;
 
   return (
-    <Frame sky={C.pink} ground={C.wood} onHome={onHome} round={round} onRestart={restart} mood={mood} sayKey={round} text={text ?? `Положи в банку ${count(goal, 'ягоду', 'ягоды', 'ягод')}`}>
+    <Frame sky={C.pink} ground={C.wood} mood={mood} sayKey={goal} text={text ?? `Положи в банку ${count(goal, 'ягоду', 'ягоды', 'ягод')}`}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <PopIn key={round} from={-60}>
+        <PopIn from={-60}>
           <View style={{ width: 200 * u, height: 230 * u }}>
             <Art xml={JAR_BACK} box="0 0 200 230" width={200 * u} style={{ position: 'absolute' }} />
             <View style={{ position: 'absolute', left: 20 * u, right: 20 * u, bottom: 8 * u, flexDirection: 'row', flexWrap: 'wrap-reverse' }}>
@@ -113,7 +100,7 @@ export function Jam({ onHome }: { onHome: () => void }) {
           {Array.from({ length: pile }, (_, i) => {
             const gone = inJar.includes(i);
             return (
-              <View key={`${round}-${i}`} style={{ width: 54 * s, height: 54 * s, alignItems: 'center', justifyContent: 'center' }}>
+              <View key={i} style={{ width: 54 * s, height: 54 * s, alignItems: 'center', justifyContent: 'center' }}>
                 {gone ? <View style={{ width: 16 * s, height: 8 * s, borderRadius: 8, backgroundColor: C.ink, opacity: 0.25 }} /> : (
                   <Press label="Ягода" quiet disabled={closed} onPress={() => add(i)}><Art xml={art} width={48 * s} /></Press>
                 )}

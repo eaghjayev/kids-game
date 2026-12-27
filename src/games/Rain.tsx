@@ -1,18 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Text, View } from 'react-native';
 import { CLOUD, DROP, SPROUT, SUNFLOWER } from '../art/characters';
 import { buzz, note, say, sfx } from '../audio';
-import { FIRST_LETTERS, GLYPHS, LETTERS } from '../data/letters';
-import { int, pick, praise, shuffle } from '../data/russian';
-import { getState } from '../store';
+import { GLYPHS } from '../data/letters';
+import { int, pick, praise } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, ND, PopIn, useLater, type Mood } from '../ui/Art';
-import { Frame, useRounds } from '../ui/Frame';
+import { Frame, type StepProps } from '../ui/Frame';
 import { useScale } from '../ui/scale';
 
 const NEED = 3;
 const LANES = 4;
-const ALL = LETTERS.map((l) => l.char);
 
 type DropProps = { lane: number; laneWidth: number; height: number; size: number; getLetter: () => string; onHit: (letter: string) => boolean };
 
@@ -77,25 +75,19 @@ function LetterDrop({ lane, laneWidth, height, size, getLetter, onHit }: DropPro
   );
 }
 
-export function Rain({ onHome }: { onHome: () => void }) {
+/** Лови капли с нужной буквой */
+export function Rain({ char: target, others, onDone }: StepProps & { char: string; others: string[] }) {
   const { s } = useScale();
-  const { round, game, next, restart } = useRounds();
   const later = useLater();
-  // Ловим знакомые буквы: сначала посаженные, потом самые простые
-  const targets = useMemo(() => {
-    const known = getState().planted.filter((c) => ALL.includes(c));
-    const pool = shuffle(known).concat(shuffle(FIRST_LETTERS.filter((c) => !known.includes(c))));
-    return pool.slice(0, 5);
-  }, [game]);
-  const target = targets[round % targets.length]!;
+  const mistakes = useRef(0);
   const [caught, setCaught] = useState(0);
   const [mood, setMood] = useState<Mood>('happy');
   const [area, setArea] = useState({ w: 0, h: 0 });
-  const others = useMemo(() => shuffle(ALL.filter((c) => c !== target)).slice(0, 5), [target]);
 
   const onHit = (letter: string) => {
     if (caught >= NEED) return false;
     if (letter !== target) {
+      mistakes.current++;
       sfx('nope');
       setMood('think');
       say(`Это ${GLYPHS.get(letter)!.name}. А нам нужна ${GLYPHS.get(target)!.name}`);
@@ -111,11 +103,7 @@ export function Rain({ onHome }: { onHome: () => void }) {
       setMood('joy');
       sfx('good');
       say(praise());
-      later(() => {
-        setCaught(0);
-        setMood('happy');
-        next();
-      }, 1900);
+      later(() => onDone(mistakes.current), 1700);
     }
     return true;
   };
@@ -123,7 +111,7 @@ export function Rain({ onHome }: { onHome: () => void }) {
   const size = Math.min((area.w / LANES) * 0.86, 96 * s);
 
   return (
-    <Frame sky={C.sky} ground={C.leaf} onHome={onHome} round={round} onRestart={restart} mood={mood} text={`Лови капли с буквой ${target}`} voice={`Лови капли с буквой ${GLYPHS.get(target)!.name}`} sayKey={round}>
+    <Frame sky={C.sky} ground={C.leaf} mood={mood} text={`Лови капли с буквой ${target}`} voice={`Лови капли с буквой ${GLYPHS.get(target)!.name}`} sayKey={target}>
       <View style={{ alignItems: 'center', marginTop: 10 * s, zIndex: 2, pointerEvents: 'none' }}>
         <Art xml={CLOUD} box="0 0 165 100" width={210 * s} />
         <Text style={{ position: 'absolute', top: 30 * s, fontFamily: F.bold, fontSize: 64 * s, lineHeight: 78 * s, color: C.tomatoDeep }}>{target}</Text>
@@ -131,13 +119,13 @@ export function Rain({ onHome }: { onHome: () => void }) {
       <View style={{ flex: 1, marginTop: -26 * s }} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {area.w > 0
           ? Array.from({ length: LANES }, (_, i) => (
-              <LetterDrop key={`${game}-${round}-${i}`} lane={i} laneWidth={area.w / LANES} height={area.h} size={size} getLetter={() => (Math.random() < 0.45 ? target : pick(others))} onHit={onHit} />
+              <LetterDrop key={i} lane={i} laneWidth={area.w / LANES} height={area.h} size={size} getLetter={() => (Math.random() < 0.45 ? target : pick(others))} onHit={onHit} />
             ))
           : null}
       </View>
       <View style={{ height: 118 * s, flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-end', paddingBottom: 26 * s, pointerEvents: 'none' }}>
         {Array.from({ length: NEED }, (_, i) => (
-          <View key={`${round}-${i}`} style={{ alignItems: 'center', justifyContent: 'flex-end', width: 90 * s }}>
+          <View key={i} style={{ alignItems: 'center', justifyContent: 'flex-end', width: 90 * s }}>
             {i < caught ? <PopIn from={60 * s} style={{ marginBottom: -6 * s }}><Art xml={SUNFLOWER} box="0 0 100 160" width={74 * s} /></PopIn> : <Art xml={SPROUT} width={34 * s} style={{ marginBottom: -4 * s }} />}
             <View style={{ width: 76 * s, height: 20 * s, borderTopLeftRadius: 38 * s, borderTopRightRadius: 38 * s, backgroundColor: C.soil }} />
           </View>

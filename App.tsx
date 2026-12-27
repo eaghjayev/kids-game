@@ -6,21 +6,37 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, BackHandler } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { initAudio } from './src/audio';
-import { Garden } from './src/Garden';
-import { Caterpillar } from './src/games/Caterpillar';
-import { CrowGame } from './src/games/Crow';
-import { Jam } from './src/games/Jam';
-import { Rain } from './src/games/Rain';
-import { Scales } from './src/games/Scales';
-import { nextGlyph, Trace } from './src/games/Trace';
-import { Home, type Place } from './src/Home';
-import { Parents } from './src/Parents';
-import { loadState } from './src/store';
+import { buildFree, buildLesson, buildWatering, traceStep, type GameKind, type PathNode, type Step } from './src/progress/lessons';
+import { GamesScreen } from './src/screens/Games';
+import { GardenScreen } from './src/screens/Garden';
+import { HeroScreen } from './src/screens/Hero';
+import { Lesson } from './src/screens/Lesson';
+import { Parents } from './src/screens/Parents';
+import { PathScreen } from './src/screens/Path';
+import { BasketScreen, RewardScreen } from './src/screens/Reward';
+import { finishLesson, getState, giftOf, knownChars, levelOf, loadState, openBasket, thirsty, type Reward } from './src/store';
 import { ND } from './src/ui/Art';
+import { Tabs, type Tab } from './src/ui/Tabs';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-type Scene = { place: Exclude<Place, 'trace'> | 'home' | 'parents' } | { place: 'trace'; char: string; from: 'home' | 'garden' };
+/** Откуда начат урок: тропинка, свободная игра, полив или одна буква с грядки */
+type Source = { from: 'path'; node: PathNode } | { from: 'game'; game: GameKind } | { from: 'water' } | { from: 'bed'; char: string };
+type Scene =
+  | { place: 'tabs' }
+  | { place: 'parents' }
+  | { place: 'lesson'; key: number; source: Source; steps: Step[] }
+  | { place: 'reward'; key: number; source: Source; reward: Reward; before: number; unitDone: boolean }
+  | { place: 'basket'; node: PathNode };
+
+function stepsFor(source: Source): Step[] {
+  const s = getState();
+  const known = knownChars(s);
+  if (source.from === 'path') return buildLesson(source.node, known, thirsty(s), Math.min(2, levelOf(s, source.node)));
+  if (source.from === 'game') return buildFree(source.game, known, s.max);
+  if (source.from === 'water') return buildWatering(thirsty(s), known);
+  return [traceStep(source.char)];
+}
 
 function FadeIn({ children }: { children: ReactNode }) {
   const v = useRef(new Animated.Value(0)).current;
@@ -33,7 +49,8 @@ function FadeIn({ children }: { children: ReactNode }) {
 export default function App() {
   const [fonts, fontError] = useFonts({ BalsamiqSans_700Bold });
   const [loaded, setLoaded] = useState(false);
-  const [scene, setScene] = useState<Scene>({ place: 'home' });
+  const [scene, setScene] = useState<Scene>({ place: 'tabs' });
+  const [tab, setTab] = useState<Tab>('path');
 
   useEffect(() => {
     initAudio();
@@ -45,45 +62,59 @@ export default function App() {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
 
-  const back = () => setScene(scene.place === 'trace' && scene.from === 'garden' ? { place: 'garden' } : { place: 'home' });
+  const home = () => setScene({ place: 'tabs' });
   useEffect(() => {
+    // На уроке кнопку «Назад» перехватывает сам урок
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (scene.place === 'home') return false;
-      back();
+      if (scene.place !== 'tabs') home();
+      else if (tab !== 'path') setTab('path');
+      else return false;
       return true;
     });
     return () => sub.remove();
-  }, [scene]);
+  }, [scene, tab]);
 
   if (!ready) return null;
 
+  const start = (source: Source) => setScene({ place: 'lesson', key: Date.now(), source, steps: stepsFor(source) });
+  const finish = (source: Source, mistakes: number) => {
+    if (source.from === 'bed') return home();
+    const s = getState();
+    const node = source.from === 'path' ? source.node : undefined;
+    const unitDone = node?.kind === 'fest' && !levelOf(s, node);
+    const before = s.suns;
+    setScene({ place: 'reward', key: Date.now(), source, before, unitDone, reward: finishLesson({ node, mistakes, free: source.from === 'game' }) });
+  };
+
   const view = () => {
     switch (scene.place) {
-      case 'home':
-        return <Home onOpen={(p) => setScene(p === 'trace' ? { place: 'trace', char: nextGlyph(), from: 'home' } : { place: p })} onParents={() => setScene({ place: 'parents' })} />;
-      case 'trace':
-        return <Trace key={scene.char} char={scene.char} onHome={back} onNext={(char) => setScene({ ...scene, char })} />;
-      case 'rain':
-        return <Rain onHome={back} />;
-      case 'caterpillar':
-        return <Caterpillar onHome={back} />;
-      case 'jam':
-        return <Jam onHome={back} />;
-      case 'scales':
-        return <Scales onHome={back} />;
-      case 'crow':
-        return <CrowGame onHome={back} />;
-      case 'garden':
-        return <Garden onHome={back} onPick={(char) => setScene({ place: 'trace', char, from: 'garden' })} />;
+      case 'tabs':
+        return (
+          <>
+            <FadeIn key={tab}>
+              {tab === 'path' ? <PathScreen onOpen={(node) => (node.kind === 'basket' ? setScene({ place: 'basket', node }) : start({ from: 'path', node }))} onParents={() => setScene({ place: 'parents' })} />
+                : tab === 'games' ? <GamesScreen onOpen={(game) => start({ from: 'game', game })} />
+                : tab === 'garden' ? <GardenScreen onWater={() => start({ from: 'water' })} onPick={(char) => start({ from: 'bed', char })} />
+                : <HeroScreen />}
+            </FadeIn>
+            <Tabs tab={tab} onTab={setTab} />
+          </>
+        );
+      case 'lesson':
+        return <Lesson steps={scene.steps} onQuit={home} onFinish={(m) => finish(scene.source, m)} />;
+      case 'reward':
+        return <RewardScreen reward={scene.reward} sunsBefore={scene.before} unitDone={scene.unitDone} onHome={home} onAgain={scene.source.from === 'game' ? () => start(scene.source) : undefined} />;
+      case 'basket':
+        return <BasketScreen gift={giftOf(scene.node)} onOpen={() => openBasket(scene.node)} onHome={home} />;
       case 'parents':
-        return <Parents onHome={back} />;
+        return <Parents onHome={home} />;
     }
   };
 
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      <FadeIn key={scene.place === 'trace' ? scene.char : scene.place}>{view()}</FadeIn>
+      <FadeIn key={'key' in scene ? scene.key : scene.place}>{view()}</FadeIn>
     </SafeAreaProvider>
   );
 }

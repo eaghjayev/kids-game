@@ -1,8 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Platform, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Easing, Platform, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Path, SvgXml } from 'react-native-svg';
-import { HEDGEHOG, HEDGEHOG_BOX } from '../art/characters';
+import { HEDGEHOG } from '../art/characters';
+import { giftArt } from '../art/outfits';
 import { PICTURES, type PictureName } from '../art/pictures';
+import { useStore, type State } from '../store';
 
 /** Анимации на web не умеют нативный драйвер — на телефоне он включён всегда */
 export const ND = Platform.OS !== 'web';
@@ -22,7 +24,10 @@ export const Pic = ({ name, size, style }: { name: PictureName; size: number; st
 export type Mood = 'happy' | 'think' | 'joy';
 
 /** Ёжик тихонько дышит, а от радости подпрыгивает. */
-export function Hedgehog({ width, mood = 'happy', style }: { width: number; mood?: Mood; style?: StyleProp<ViewStyle> }) {
+export function Hedgehog({ width, mood = 'happy', plain, wear, style }: { width: number; mood?: Mood; /** Без нарядов */ plain?: boolean; /** Примерить: по умолчанию то, что надето */ wear?: State['wear']; style?: StyleProp<ViewStyle> }) {
+  const store = useStore();
+  const on = plain ? {} : (wear ?? store.wear);
+  const clothes = giftArt(on.neck) + giftArt(on.eyes) + giftArt(on.head);
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     v.setValue(0);
@@ -39,7 +44,10 @@ export function Hedgehog({ width, mood = 'happy', style }: { width: number; mood
   const lift = mood === 'joy' ? -width * 0.12 : -width * 0.018;
   return (
     <Animated.View style={[{ transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, lift] }) }] }, style]}>
-      <Art xml={HEDGEHOG(mood)} box={HEDGEHOG_BOX} width={width} />
+      {/* Поле выше на 26, чтобы поместились шляпы; отступ это прячет */}
+      <View style={{ height: (width * 112) / 140, justifyContent: 'flex-end' }}>
+        <Art xml={HEDGEHOG(mood) + clothes} box="0 -26 140 138" width={width} style={{ marginTop: (-width * 26) / 140 }} />
+      </View>
     </Animated.View>
   );
 }

@@ -1,32 +1,36 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ICONS, SPROUT } from '../art/characters';
-import { hush, note, say, sfx } from '../audio';
-import { getState, setState } from '../store';
+import { hush, say } from '../audio';
 import { C, F } from '../theme';
-import { Art, Hedgehog, Hill, PopIn, type Mood } from './Art';
-import { Finale } from './Finale';
+import { Art, Hedgehog, Hill, ND, type Mood } from './Art';
 import { Press, RoundButton } from './Press';
 import { useScale } from './scale';
 
-export const ROUNDS = 5;
+/** Урок сообщает заданию, сколько уже пройдено и куда выходить */
+export const LessonContext = createContext<{ progress: number | null; onHome: () => void }>({ progress: null, onHome: () => {} });
+/** Каждое задание по окончании сообщает, сколько раз ошиблись */
+export type StepProps = { onDone: (mistakes: number) => void };
 
-/** Пять заданий подряд, потом праздник. */
-export function useRounds() {
-  const [round, setRound] = useState(0);
-  const [game, setGame] = useState(0);
-  return {
-    round,
-    /** Номер партии: по нему игры перемешивают задания заново */
-    game,
-    done: round >= ROUNDS,
-    next: () => setRound((r) => r + 1),
-    restart: () => {
-      setRound(0);
-      setGame((g) => g + 1);
-    },
-  };
+/** Лоза прогресса: тянется вправо с каждым верным заданием */
+function Progress({ value }: { value: number }) {
+  const { s } = useScale();
+  const [w, setW] = useState(0);
+  const v = useRef(new Animated.Value(value)).current;
+  useEffect(() => {
+    Animated.spring(v, { toValue: value, friction: 7, tension: 50, useNativeDriver: ND }).start();
+  }, [value, v]);
+  const h = 18 * s;
+  const x = v.interpolate({ inputRange: [0, 1], outputRange: [h * 1.2 - w, 0], extrapolate: 'clamp' });
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={`Пройдено ${Math.round(value * 100)} процентов урока`} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flex: 1, height: 46 * s, marginRight: 14 * s, justifyContent: 'flex-end', paddingBottom: 6 * s }}>
+      <View style={{ height: h, borderRadius: h / 2, backgroundColor: C.soil, overflow: 'hidden' }}>
+        {w ? <Animated.View style={{ width: w, height: h, borderRadius: h / 2, backgroundColor: C.leaf, borderWidth: 3, borderColor: C.soil, transform: [{ translateX: x }] }} /> : null}
+      </View>
+      {w ? <Animated.View style={{ position: 'absolute', left: w - 25 * s, bottom: 16 * s, transform: [{ translateX: x }] }}><Art xml={SPROUT} width={32 * s} /></Animated.View> : null}
+    </View>
+  );
 }
 
 type FrameProps = {
@@ -39,29 +43,16 @@ type FrameProps = {
   /** Фраза звучит сама, когда меняется задание; остальные реплики игра говорит через say() */
   sayKey?: string | number;
   mood?: Mood;
-  round?: number;
-  onHome: () => void;
-  onRestart?: () => void;
   children: ReactNode;
 };
 
-export function Frame({ sky, ground, text, voice, sayKey, mood = 'happy', round, onHome, onRestart, children }: FrameProps) {
+export function Frame({ sky, ground, text, voice, sayKey, mood = 'happy', children }: FrameProps) {
   const { s } = useScale();
   const inset = useSafeAreaInsets();
-  const done = round !== undefined && round >= ROUNDS;
+  const { progress, onHome } = useContext(LessonContext);
 
-  useEffect(() => {
-    if (!done) say(voice ?? text);
-  }, [sayKey, done]);
+  useEffect(() => say(voice ?? text), [sayKey]);
   useEffect(() => hush, []);
-  useEffect(() => {
-    if (!done) return;
-    setState({ flowers: getState().flowers + 1 });
-    sfx('win');
-    say('Урожай собран! У тебя вырос подсолнух!');
-  }, [done]);
-
-  if (done) return <Finale sky={sky} ground={ground} onHome={onHome} onRestart={onRestart!} />;
 
   return (
     <View style={{ flex: 1, backgroundColor: sky }}>
@@ -71,17 +62,8 @@ export function Frame({ sky, ground, text, voice, sayKey, mood = 'happy', round,
       </View>
 
       <View style={{ paddingTop: inset.top + 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <RoundButton icon="home" label="Домой" onPress={onHome} size={54 * s} />
-        {round !== undefined ? (
-          <View accessibilityLabel={`Задание ${round + 1} из ${ROUNDS}`} style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end', gap: 6 * s }}>
-            {Array.from({ length: ROUNDS }, (_, i) => (
-              <View key={i} style={{ width: 36 * s, height: 42 * s, alignItems: 'center', justifyContent: 'flex-end' }}>
-                {i < round ? <PopIn style={{ marginBottom: -4 * s }}><Art xml={SPROUT} width={32 * s} /></PopIn> : null}
-                <View style={{ width: 30 * s, height: 11 * s, borderTopLeftRadius: 15 * s, borderTopRightRadius: 15 * s, borderBottomLeftRadius: 5, borderBottomRightRadius: 5, backgroundColor: C.soil, opacity: i <= round ? 1 : 0.4 }} />
-              </View>
-            ))}
-          </View>
-        ) : null}
+        <RoundButton icon="close" label="Выйти" onPress={onHome} size={54 * s} />
+        {progress === null ? null : <Progress value={progress} />}
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, marginTop: 10 * s }}>

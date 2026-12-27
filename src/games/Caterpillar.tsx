@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Text, View } from 'react-native';
+import type { PictureName } from '../art/pictures';
 import { BUTTERFLY_BODY, CATERPILLAR_HEAD, WING } from '../art/characters';
 import { note, say, sfx } from '../audio';
-import { GLYPHS, LETTERS, WORDS } from '../data/letters';
-import { praise, shuffle } from '../data/russian';
+import { GLYPHS } from '../data/letters';
+import { praise } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, ND, Pic, PopIn, useLater, type Mood } from '../ui/Art';
-import { Frame, useRounds } from '../ui/Frame';
+import { Frame, type StepProps } from '../ui/Frame';
 import { useScale } from '../ui/scale';
 import { Press } from '../ui/Press';
 
@@ -36,20 +37,12 @@ function Butterfly({ size }: { size: number }) {
 
 const SEGMENTS = [C.leaf, '#56C46F'];
 
-export function Caterpillar({ onHome }: { onHome: () => void }) {
+/** Вставь пропавшие буквы в слово */
+export function Caterpillar({ word, holes, leaves, onDone }: StepProps & { word: PictureName; holes: number[]; leaves: string[] }) {
   const { s, width } = useScale();
-  const { round, game, next, restart } = useRounds();
   const later = useLater();
-  const words = useMemo(() => [...shuffle(WORDS.filter((w) => w.length === 3)).slice(0, 2), ...shuffle(WORDS.filter((w) => w.length > 3)).slice(0, 3)], [game]);
-  const word = words[Math.min(round, words.length - 1)]!;
-  const letters = useMemo(() => word.toUpperCase().split(''), [word]);
-  // Сначала потерялась одна буква, потом две, в конце — три
-  const holes = useMemo(() => shuffle(letters.map((_, i) => i)).slice(0, round < 2 ? 1 : round < 4 ? 2 : 3).sort((a, b) => a - b), [letters, round]);
-  const leaves = useMemo(() => {
-    const need = holes.map((i) => letters[i]!);
-    const extra = shuffle(LETTERS.map((l) => l.char).filter((c) => !letters.includes(c) && !'ЪЬ'.includes(c))).slice(0, 4 - Math.min(need.length, 3) + 1);
-    return shuffle([...need, ...extra]).slice(0, 5);
-  }, [holes, letters]);
+  const letters = word.toUpperCase().split('');
+  const mistakes = useRef(0);
 
   const [filled, setFilled] = useState(0);
   const [used, setUsed] = useState<number[]>([]);
@@ -61,6 +54,7 @@ export function Caterpillar({ onHome }: { onHome: () => void }) {
   const choose = (letter: string, i: number) => {
     if (hole === undefined) return;
     if (letter !== letters[hole]) {
+      mistakes.current++;
       sfx('nope');
       setMood('think');
       setMisses((m) => m + 1);
@@ -79,20 +73,14 @@ export function Caterpillar({ onHome }: { onHome: () => void }) {
       setFly(true);
       say(`${word}! ${praise()}`);
     }, 550);
-    later(() => {
-      setFly(false);
-      setFilled(0);
-      setUsed([]);
-      setMood('happy');
-      next();
-    }, 3200);
+    later(() => onDone(mistakes.current), 3000);
   };
 
   const leaf = Math.min(78 * s, (Math.min(width, 680) - 24 - 12 * s * (leaves.length - 1)) / leaves.length);
   const seg = Math.min(74 * s, (Math.min(width, 680) - 40) / (letters.length * 0.9 + 1.05));
 
   return (
-    <Frame sky={C.lime} ground={C.leaf} onHome={onHome} round={round} onRestart={restart} mood={mood} text="Накорми гусеницу нужной буквой" voice={`Это ${word}. Какой буквы не хватает?`} sayKey={round}>
+    <Frame sky={C.lime} ground={C.leaf} mood={mood} text="Накорми гусеницу нужной буквой" voice={`Это ${word}. Какой буквы не хватает?`} sayKey={word}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <PopIn key={word}>
           <Press label={word} quiet onPress={() => say(word)} style={{ width: 178 * s, height: 178 * s, borderRadius: 89 * s, backgroundColor: C.milk, alignItems: 'center', justifyContent: 'center' }}>
@@ -129,7 +117,7 @@ export function Caterpillar({ onHome }: { onHome: () => void }) {
         {leaves.map((l, i) => {
           const hint = misses >= 2 && hole !== undefined && l === letters[hole] && !used.includes(i);
           return (
-            <Press key={`${round}-${i}`} label={`Буква ${l}`} quiet disabled={used.includes(i) || hole === undefined} onPress={() => choose(l, i)}
+            <Press key={i} label={`Буква ${l}`} quiet disabled={used.includes(i) || hole === undefined} onPress={() => choose(l, i)}
               style={{ width: leaf, height: leaf * 1.12, backgroundColor: hint ? C.sun : C.milk, opacity: used.includes(i) ? 0.25 : 1, borderTopLeftRadius: 60 * s, borderBottomRightRadius: 60 * s, borderTopRightRadius: 20 * s, borderBottomLeftRadius: 20 * s, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ fontFamily: F.bold, fontSize: leaf * 0.58, lineHeight: leaf * 0.72, color: C.ink }}>{l}</Text>
             </Press>

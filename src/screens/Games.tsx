@@ -1,18 +1,18 @@
 import { useEffect, type ReactNode } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { berry, CATERPILLAR_HEAD, CLOUD, CROW, CROW_BOX, HOME_SCALES, ICONS, JAR_BACK, JAR_LID, SUNFLOWER } from './art/characters';
-import { say } from './audio';
-import { useStore } from './store';
-import { C, F } from './theme';
-import { Art, Hedgehog, Hill, Pic } from './ui/Art';
-import { useScale } from './ui/scale';
-import { Press } from './ui/Press';
-import { Vine } from './ui/Vine';
+import type { GameKind } from '../progress/lessons';
+import { berry, CATERPILLAR_HEAD, CLOUD, CROW, CROW_BOX, HOME_SCALES, JAR_BACK, JAR_LID, SUNFLOWER } from '../art/characters';
+import { say } from '../audio';
+import { C, F } from '../theme';
+import { Art, Hedgehog, Hill, Pic } from '../ui/Art';
+import { useScale } from '../ui/scale';
+import { Press } from '../ui/Press';
+import { Vine } from '../ui/Vine';
 
-export type Place = 'trace' | 'rain' | 'caterpillar' | 'jam' | 'scales' | 'crow' | 'garden';
 
-function Row({ id, title, color, text = C.ink, flip, children, height = 148, onOpen }: { id: Place; title: string; color: string; text?: string; flip?: boolean; children: ReactNode; height?: number; onOpen: (p: Place) => void }) {
+
+function Row({ id, title, color, text = C.ink, flip, children, height = 148, onOpen }: { id: GameKind; title: string; color: string; text?: string; flip?: boolean; children: ReactNode; height?: number; onOpen: (p: GameKind) => void }) {
   const { s, width } = useScale();
   return (
   <View style={{ marginTop: -34 * s }}>
@@ -27,21 +27,17 @@ function Row({ id, title, color, text = C.ink, flip, children, height = 148, onO
 );
 }
 
-/** Огород сверху вниз: каждый холм — игра. Читать не нужно, хватает картинки. */
-export function Home({ onOpen, onParents }: { onOpen: (p: Place) => void; onParents: () => void }) {
+/** Свободная игра: любое упражнение пять раз подряд. Читать не нужно, хватает картинки. */
+export function GamesScreen({ onOpen }: { onOpen: (p: GameKind) => void }) {
   const { s, width } = useScale();
   const inset = useSafeAreaInsets();
-  const { planted, flowers } = useStore();
-  useEffect(() => say('Привет! Это мой огород. Во что поиграем?'), []);
+  useEffect(() => say('Во что поиграем?'), []);
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.soilDark }}>
+    <View style={{ flex: 1, backgroundColor: C.sun }}>
       <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
         <View style={{ backgroundColor: C.sun, paddingTop: inset.top + 14 * s }}>
-          <View style={{ paddingHorizontal: Math.max(22, (width - 620) / 2), flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <Text accessibilityRole="header" style={{ fontFamily: F.bold, fontSize: 50 * s, lineHeight: 52 * s, color: C.ink }}>{'Азбука\nна грядке'}</Text>
-            <Press label="Для взрослых" onPress={onParents} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><Art xml={ICONS.gear} width={34} /></Press>
-          </View>
+          <Text accessibilityRole="header" style={{ marginHorizontal: Math.max(22, (width - 620) / 2), fontFamily: F.bold, fontSize: 44 * s, lineHeight: 52 * s, color: C.ink }}>Игры</Text>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 4 * s, marginTop: 2 * s, marginBottom: 14 * s }}>
             <Art xml={SUNFLOWER} box="0 0 100 160" width={72 * s} />
             <Hedgehog width={196 * s} />
@@ -60,7 +56,7 @@ export function Home({ onOpen, onParents }: { onOpen: (p: Place) => void; onPare
             {['М', 'О', 'У'].map((l, i) => <Text key={l} style={{ fontFamily: F.bold, fontSize: 30 * s, lineHeight: 36 * s, marginTop: (i % 2) * 8 * s, color: C.milk }}>{l}</Text>)}
           </View>
         </Row>
-        <Row onOpen={onOpen} id="caterpillar" title="Голодная гусеница" color={C.lime}>
+        <Row onOpen={onOpen} id="word" title="Голодная гусеница" color={C.lime}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             {['Ж', 'У', 'К'].map((l, i) => (
               <View key={l} style={{ width: 42 * s, height: 42 * s, borderRadius: 21 * s, marginRight: -5 * s, marginTop: i % 2 ? -14 * s : 8 * s, backgroundColor: i % 2 ? '#56C46F' : C.leaf, alignItems: 'center', justifyContent: 'center' }}>
@@ -89,12 +85,12 @@ export function Home({ onOpen, onParents }: { onOpen: (p: Place) => void; onPare
           <Art xml={CROW} box={CROW_BOX} width={132 * s} />
           <View style={{ position: 'absolute', right: 6 * s, bottom: 22 * s, flexDirection: 'row' }}><Pic name="яблоко" size={36 * s} /><Pic name="яблоко" size={36 * s} /></View>
         </Row>
-        <Row onOpen={onOpen} id="garden" title="Мои грядки" color={C.soil} text={C.milk} height={176}>
-          <View style={{ flexDirection: 'row' }}><Pic name="морковь" size={62 * s} /><Pic name="свёкла" size={62 * s} /><Pic name="редис" size={62 * s} /></View>
+        <Row onOpen={onOpen} id="first" title="Первая буква" color={C.sun}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * s }}>
+            <Pic name="арбуз" size={84 * s} />
+            <View style={{ width: 56 * s, height: 56 * s, borderRadius: 16 * s, backgroundColor: C.milk, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontFamily: F.bold, fontSize: 36 * s, lineHeight: 44 * s, color: C.ink }}>А</Text></View>
+          </View>
         </Row>
-        <View style={{ backgroundColor: C.soil, marginTop: -40 * s, paddingBottom: inset.bottom + 26 * s, paddingHorizontal: Math.max(22, (width - 620) / 2) }}>
-          <Text style={{ fontFamily: F.bold, fontSize: 18 * s, lineHeight: 24 * s, color: C.pink }}>{`Посажено: ${planted.length}. Подсолнухов: ${flowers}`}</Text>
-        </View>
       </ScrollView>
     </View>
   );
