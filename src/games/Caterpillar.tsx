@@ -8,6 +8,8 @@ import { Art, ND, Pic, PopIn, useLater, type Mood } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Hand } from '../ui/Hand';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 import { Press } from '../ui/Press';
 
 function Butterfly({ size }: { size: number }) {
@@ -48,6 +50,8 @@ export function Caterpillar({ word, holes, leaves, guide, onDone }: StepProps & 
   const [used, setUsed] = useState<number[]>([]);
   const [misses, setMisses] = useState(0);
   const [mood, setMood] = useState<Mood>('happy');
+  const [text, setText] = useState<string | null>(null);
+  const task = holes.length === letters.length ? SAY.spell : holes.length > 1 ? SAY.holes : SAY.hole;
   const [fly, setFly] = useState(false);
 
   const hole = holes[filled];
@@ -58,14 +62,18 @@ export function Caterpillar({ word, holes, leaves, guide, onDone }: StepProps & 
       sfx('nope');
       setMood('think');
       setMisses((m) => m + 1);
+      setText(`${SAY.itIs(letter)}. ${SAY.listen}`);
+      say([SAY.itIs(letter), SAY.listen, word], { after: 250 });
       return;
     }
     note(filled * 2 + 1);
     setMisses(0);
+    setText(null);
     setMood('happy');
     setUsed([...used, i]);
     setFilled(filled + 1);
-    if (filled + 1 < holes.length) return;
+    if (filled + 1 < holes.length) return say(letter, { after: 100 });
+    say([letter, word], { after: 100 });
     later(() => {
       sfx('good');
       setMood('joy');
@@ -78,7 +86,7 @@ export function Caterpillar({ word, holes, leaves, guide, onDone }: StepProps & 
   const seg = Math.min(74 * s, (Math.min(width, 680) - 40) / (letters.length * 0.9 + 1.05));
 
   return (
-    <Frame sky={C.lime} ground={C.leaf} mood={mood} text={holes.length === letters.length ? 'Собери слово из букв' : holes.length > 1 ? 'Каких букв не хватает?' : 'Какой буквы не хватает?'}>
+    <Frame sky={C.lime} ground={C.leaf} mood={mood} text={text ?? task} voice={[task, word]}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <PopIn key={word}>
           <View accessibilityLabel={word} style={{ width: 178 * s, height: 178 * s, borderRadius: 89 * s, backgroundColor: C.milk, alignItems: 'center', justifyContent: 'center' }}>

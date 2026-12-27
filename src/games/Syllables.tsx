@@ -9,6 +9,8 @@ import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Hand } from '../ui/Hand';
 import { Press } from '../ui/Press';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 
 const WAGONS = [C.tomato, C.skyDeep, C.leafDeep, C.plum];
 
@@ -35,6 +37,7 @@ export function Syllables({ word, tiles, guide, gaps, onDone }: StepProps & { wo
       setMisses(misses + 1);
       setMood('think');
       sfx('nope');
+      say([tiles[i]!, SAY.listen, word], { after: 250 });
       return;
     }
     setUsed([...used, i]);
@@ -42,9 +45,10 @@ export function Syllables({ word, tiles, guide, gaps, onDone }: StepProps & { wo
     setMood('happy');
     buzz();
     note(step * 2);
-    if (step + 1 < holes.length) return;
+    if (step + 1 < holes.length) return say(tiles[i]!, { after: 120 });
     setMood('joy');
     sfx('good');
+    say([tiles[i]!, word], { after: 200 });
     later(() => onDone(mistakes.current), 1900);
   };
 
@@ -56,7 +60,7 @@ export function Syllables({ word, tiles, guide, gaps, onDone }: StepProps & { wo
   const hint = tiles.findIndex((t, i) => t === parts[at] && !used.includes(i));
 
   return (
-    <Frame sky={C.sky} ground={C.leaf} mood={mood} text={gaps ? 'Какого слога не хватает?' : 'Собери слово из слогов'}>
+    <Frame sky={C.sky} ground={C.leaf} mood={mood} text={gaps ? SAY.gap : SAY.train} voice={[gaps ? SAY.gap : SAY.train, word]}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <PopIn style={{ width: 178 * s, height: 178 * s, borderRadius: 89 * s, backgroundColor: C.milk, alignItems: 'center', justifyContent: 'center' }}>
           <View accessibilityLabel={word}><Pic name={word} size={134 * s} /></View>

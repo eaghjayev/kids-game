@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Text, View } from 'react-native';
+import { BackHandler, Pressable, Text, View } from 'react-native';
 import { sfx } from '../audio';
 import { Build } from '../games/Build';
 import { Caterpillar } from '../games/Caterpillar';
@@ -8,6 +8,10 @@ import { Blend } from '../games/Blend';
 import { Find } from '../games/Find';
 import { First } from '../games/First';
 import { Fonts } from '../games/Fonts';
+import { More } from '../games/More';
+import { Pattern } from '../games/Pattern';
+import { Road } from '../games/Road';
+import { Shapes } from '../games/Shapes';
 import { Jam } from '../games/Jam';
 import { Odd } from '../games/Odd';
 import { Pairs } from '../games/Pairs';
@@ -24,6 +28,8 @@ import { C, F } from '../theme';
 import { Hedgehog, PopIn } from '../ui/Art';
 import { LessonContext } from '../ui/Frame';
 import { BigButton } from '../ui/Press';
+import { SAY } from '../voice/phrases';
+import { hush, say, whenQuiet } from '../voice/say';
 import { useScale } from '../ui/scale';
 
 function Play({ step, onDone }: { step: Step; onDone: (mistakes: number) => void }) {
@@ -44,12 +50,17 @@ function Play({ step, onDone }: { step: Step; onDone: (mistakes: number) => void
     case 'row': return <Row {...step} onDone={onDone} />;
     case 'jam': return <Jam {...step} onDone={onDone} />;
     case 'scales': return <Scales {...step} onDone={onDone} />;
+    case 'road': return <Road {...step} onDone={onDone} />;
+    case 'more': return <More {...step} onDone={onDone} />;
+    case 'shape': return <Shapes {...step} onDone={onDone} />;
+    case 'pattern': return <Pattern {...step} onDone={onDone} />;
     case 'crow': return <CrowGame {...step} onDone={onDone} />;
   }
 }
 
 /** Случайный промах по капле или лишняя ягода — ещё не ошибка */
-const forgiven = (kind: Step['kind']) => (kind === 'rain' || kind === 'fonts' || kind === 'odd' || kind === 'jam' || kind === 'scales' ? 1 : 0);
+const EASY: Step['kind'][] = ['rain', 'fonts', 'odd', 'jam', 'scales', 'road', 'shape'];
+const forgiven = (kind: Step['kind']) => (EASY.includes(kind) ? 1 : 0);
 const MAX_AGAIN = 3;
 
 type Props = { steps: Step[]; /** Буква, которую сейчас учат: по ней считаем точность */ focus?: string; onQuit: () => void; onFinish: (failed: number) => void };
@@ -62,11 +73,23 @@ export function Lesson({ steps, focus, onQuit, onFinish }: Props) {
   const [right, setRight] = useState(0);
   const [asking, setAsking] = useState(false);
   const [bridge, setBridge] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const failed = useRef(0);
+  const live = useRef(true);
+  const over = useRef(false);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+      hush();
+    };
+  }, []);
 
   const quit = () => {
     if (at === 0) return onQuit();
+    hush();
     setAsking(true);
+    say(SAY.quit);
   };
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -77,7 +100,19 @@ export function Lesson({ steps, focus, onQuit, onFinish }: Props) {
     return () => sub.remove();
   });
 
+  /** Задание решено. Следующее начнётся, когда ёжик договорит; касание экрана листает сразу. */
   const done = (mistakes: number) => {
+    if (over.current) return;
+    over.current = true;
+    setWaiting(true);
+    whenQuiet(() => {
+      if (!live.current) return;
+      over.current = false;
+      setWaiting(false);
+      forward(mistakes);
+    });
+  };
+  const forward = (mistakes: number) => {
     const { step, again } = queue[at]!;
     const ok = mistakes <= forgiven(step.kind);
     practise(charsOf(step), ok);
@@ -97,6 +132,7 @@ export function Lesson({ steps, focus, onQuit, onFinish }: Props) {
     if (next[at + 1]!.again && !again) {
       setBridge(true);
       sfx('rustle');
+      say(SAY.again, { after: 400 });
     }
   };
 
@@ -117,7 +153,8 @@ export function Lesson({ steps, focus, onQuit, onFinish }: Props) {
 
   return (
     <LessonContext.Provider value={context}>
-      <Play key={at} step={queue[at]!.step} onDone={done} />
+      <View testID={`step-${at}`} style={{ flex: 1 }}><Play key={at} step={queue[at]!.step} onDone={done} /></View>
+      {waiting ? <Pressable accessibilityLabel="Дальше без ожидания" onPress={hush} style={{ position: 'absolute', top: 120 * s, bottom: 0, left: 0, right: 0 }} /> : null}
       {asking ? (
         <View accessibilityViewIsModal style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(74,23,54,0.72)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
           <PopIn style={{ backgroundColor: C.milk, borderRadius: 36 * s, padding: 26 * s, alignItems: 'center', gap: 16 * s, width: '100%', maxWidth: 420 }}>

@@ -2,12 +2,14 @@ import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { berry, JAR_BACK, JAR_FRONT, JAR_LID } from '../art/characters';
 import { buzz, note, sfx } from '../audio';
-import { count, praise } from '../data/russian';
+import { count, pick } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, PopIn, useLater, type Mood } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Hand } from '../ui/Hand';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 import { BigButton, Press } from '../ui/Press';
 
 const JAMS = [
@@ -45,6 +47,7 @@ export function Jam({ goal, jam: kind, onDone }: StepProps & { goal: number; jam
     setMood('happy');
     setText(null);
     note(n - 1);
+    say(String(n));
   };
   const back = (i: number) => {
     setInJar(inJar.filter((x) => x !== i));
@@ -57,14 +60,18 @@ export function Jam({ goal, jam: kind, onDone }: StepProps & { goal: number; jam
       mistakes.current++;
       sfx('nope');
       setMood('think');
-      tell(`Тут ${count(n, 'ягода', 'ягоды', 'ягод')}. ${n < goal ? 'Нужно ещё!' : 'Многовато!'}`);
+      const more = n < goal ? SAY.jamMore : SAY.jamLess;
+      tell(`${SAY.jamHave(n)}. ${more}`);
+      say([SAY.jamHave(n), more], { after: 250 });
       return;
     }
     buzz('success');
     sfx('good');
     setClosed(true);
     setMood('joy');
-    tell(`${count(n, 'ягода', 'ягоды', 'ягод')}. ${praise()}`);
+    const cheer = pick(SAY.cheer);
+    tell(`${count(n, 'ягода', 'ягоды', 'ягод')}. ${cheer}`);
+    say([SAY.jamHave(n), cheer], { after: 450 });
     later(() => onDone(mistakes.current), 2200);
   };
 
@@ -72,7 +79,7 @@ export function Jam({ goal, jam: kind, onDone }: StepProps & { goal: number; jam
   const b = 40 * u;
 
   return (
-    <Frame sky={C.pink} ground={C.wood} mood={mood} text={text ?? `Положи в банку ${count(goal, 'ягоду', 'ягоды', 'ягод')}`}>
+    <Frame sky={C.pink} ground={C.wood} mood={mood} text={text ?? SAY.jam(goal)} voice={[SAY.jam(goal)]}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <PopIn from={-60}>
           <View style={{ width: 200 * u, height: 230 * u }}>

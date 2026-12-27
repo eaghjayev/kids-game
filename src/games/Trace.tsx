@@ -11,6 +11,8 @@ import { C, F } from '../theme';
 import { Art, Pic, PopIn, useLater } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { hush, say } from '../voice/say';
 import { BigButton } from '../ui/Press';
 import { RATIO, strokesOf, Vine } from '../ui/Vine';
 
@@ -80,6 +82,7 @@ export function Trace({ char, faint, onDone }: StepProps & { char: string; faint
     later(() => {
       setGrown(true);
       sfx('rustle');
+      say(isDigit ? char : [SAY.built(char), glyph.word], { after: 200 });
     }, 650);
   };
 
@@ -131,7 +134,8 @@ export function Trace({ char, faint, onDone }: StepProps & { char: string; faint
       sky={C.sun}
       ground={C.leaf}
       mood={grown ? 'joy' : 'happy'}
-      text={grown ? 'Выросло!' : isDigit ? `Проведи жука по цифре ${char}` : `Проведи жука по букве ${char}`}
+      text={grown ? 'Выросло!' : SAY.trace(char)}
+      voice={[SAY.trace(char)]}
     >
       <View style={{ flex: 1, margin: 16 * s, marginBottom: 12 * s, backgroundColor: C.soil, borderRadius: 40 * s, padding: 10 * s }}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
@@ -170,7 +174,7 @@ export function Trace({ char, faint, onDone }: StepProps & { char: string; faint
                 )}
               </Text>
             </PopIn>
-            <BigButton title="Дальше" icon="next" onPress={() => onDone(0)} />
+            <BigButton title="Дальше" icon="next" onPress={() => { hush(); onDone(0); }} />
           </>
         ) : (
           <View style={{ alignItems: 'center', marginBottom: 40 * s, pointerEvents: 'none' }}>

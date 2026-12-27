@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react';
 import { ScrollView, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { GameKind } from '../progress/lessons';
 import { berry, CATERPILLAR_HEAD, CLOUD, CROW, CROW_BOX, HOME_SCALES, JAR_BACK, JAR_LID, SUNFLOWER } from '../art/characters';
@@ -83,6 +84,37 @@ export function GamesScreen({ onOpen }: { onOpen: (p: GameKind) => void }) {
         <Row onOpen={onOpen} id="crow" title="Ёжик и ворона" color={C.lilac} flip>
           <Art xml={CROW} box={CROW_BOX} width={132 * s} />
           <View style={{ position: 'absolute', right: 6 * s, bottom: 22 * s, flexDirection: 'row' }}><Pic name="яблоко" size={36 * s} /><Pic name="яблоко" size={36 * s} /></View>
+        </Row>
+        <Row onOpen={onOpen} id="road" title="Тропа чисел" color={C.sky}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3 * s }}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <View key={n} style={{ width: 30 * s, height: (28 + n * 9) * s, borderTopLeftRadius: 9 * s, borderTopRightRadius: 9 * s, backgroundColor: n < 3 ? C.leafDeep : n === 3 ? C.sun : C.wood, alignItems: 'center', paddingTop: 3 * s }}><Text style={{ fontFamily: F.bold, fontSize: 20 * s, lineHeight: 25 * s, color: n === 3 ? C.ink : C.milk }}>{n}</Text></View>
+            ))}
+          </View>
+          <View style={{ position: 'absolute', left: 50 * s, top: 26 * s }}><Hedgehog width={62 * s} plain /></View>
+        </Row>
+        <Row onOpen={onOpen} id="more" title="Где больше?" color={C.beet} text={C.milk} flip>
+          <View style={{ flexDirection: 'row', gap: 10 * s }}>
+            {[2, 5].map((n) => (
+              <View key={n} style={{ width: 74 * s, height: 96 * s, borderRadius: 20 * s, backgroundColor: C.milk, flexDirection: 'row', flexWrap: 'wrap-reverse', justifyContent: 'center', alignContent: 'flex-start', padding: 6 * s }}>
+                {Array.from({ length: n }, (_, i) => <Art key={i} xml={berry(C.tomato, C.tomatoDeep)} width={28 * s} />)}
+              </View>
+            ))}
+          </View>
+        </Row>
+        <Row onOpen={onOpen} id="shape" title="Сложи картинку" color={C.lime}>
+          <Svg width={110 * s} height={126 * s} viewBox="-4 -4 128 146">
+            <Path d="M0 60L60 0V60Z" fill={C.tomato} stroke={C.milk} strokeWidth={4} strokeLinejoin="round" />
+            <Path d="M60 0L120 60H60Z" fill={C.plum} stroke={C.milk} strokeWidth={4} strokeLinejoin="round" />
+            <Path d="M0 60H120V138H0Z" fill={C.sun} stroke={C.milk} strokeWidth={4} strokeLinejoin="round" />
+          </Svg>
+        </Row>
+        <Row onOpen={onOpen} id="pattern" title="Узор на заборе" color={C.teal} flip>
+          <View style={{ flexDirection: 'row', gap: 4 * s }}>
+            {(['яблоко', 'гриб', 'яблоко', 'гриб'] as const).map((n, i) => (
+              <View key={i} style={{ width: 38 * s, height: 92 * s, borderTopLeftRadius: 19 * s, borderTopRightRadius: 19 * s, backgroundColor: C.wood, alignItems: 'center', paddingTop: 16 * s }}><Pic name={n} size={33 * s} /></View>
+            ))}
+          </View>
         </Row>
         <Row onOpen={onOpen} id="build" title="Собери букву" color={C.sun}>
           <Vine char="Р" size={96 * s} />

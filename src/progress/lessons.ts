@@ -1,6 +1,7 @@
 import type { PictureName } from '../art/pictures.ts';
 import { DIGITS, LETTERS } from '../data/letters.ts';
 import { ALL_PARTS, difference, DIFFERENT, partAt, partsOf, type PartRef } from '../data/parts.ts';
+import { PUZZLES } from '../data/puzzles.ts';
 import { int, pick, shuffle } from '../data/russian.ts';
 import { PLACES, WORDS, wordsWith, type Place, type Word } from '../data/words.ts';
 
@@ -31,7 +32,14 @@ export type Step =
   | { kind: 'jam'; goal: number; jam: number }
   | { kind: 'scales'; left: number; start: number; good: number }
   | { kind: 'crow'; plus: boolean; a: number; b: number; options: number[] }
-  | { kind: 'row'; numbers: number[]; hole: number; options: number[] };
+  | { kind: 'row'; numbers: number[]; hole: number; options: number[] }
+  /** Тропа чисел: десять ступенек от from + 1 до from + 10, ёжик стоит на start; rolls — что выпадет на кубике */
+  | { kind: 'road'; from: number; start: number; rolls: number[] }
+  | { kind: 'more'; ask: 'more' | 'less'; rounds: [number, number][] }
+  /** turns — на сколько четвертей повёрнута каждая деталь в лотке; lines — видны ли швы на контуре */
+  | { kind: 'shape'; puzzle: number; turns: number[]; lines: boolean }
+  /** Последние holes рисунков узора пропали */
+  | { kind: 'pattern'; items: PictureName[]; holes: number; options: PictureName[] };
 
 /** letter — станция с буквой, family — станция раздела «Слоги», остальные — станции бесконечной части */
 export type Topic = 'letter' | 'family' | 'syllables' | 'words' | 'math' | 'phrases';
@@ -74,23 +82,27 @@ export const UNIT_NODES = STATIONS * LEVELS + 1;
 const DIGIT_ORDER = '1234567890';
 const TOPICS: Topic[] = ['syllables', 'words', 'math', 'phrases'];
 
-type MathKind = 'jam' | 'scales' | 'plus' | 'minus' | 'row';
+export type MathKind = 'jam' | 'scales' | 'plus' | 'minus' | 'row' | 'road' | 'more' | 'shape' | 'pattern';
 type MathPlan = { max: number; kinds: MathKind[] };
-/** Счёт усложняется от гряды к гряде: сначала считаем предметы, потом складываем и вычитаем. */
+/**
+ * Счёт усложняется от гряды к гряде: сначала считаем предметы, потом складываем и вычитаем.
+ * На гряде 12 заданий на счёт, виды идут по очереди. Половина — не счёт предметов, а тропа чисел, сравнение, фигуры и узоры:
+ * по исследованиям именно они лучше всего готовят к школьной математике.
+ */
 const MATH: MathPlan[] = [
-  { max: 3, kinds: ['jam'] },
-  { max: 5, kinds: ['jam', 'row'] },
-  { max: 5, kinds: ['jam', 'scales'] },
-  { max: 5, kinds: ['scales', 'plus'] },
-  { max: 5, kinds: ['plus', 'minus', 'row'] },
-  { max: 7, kinds: ['jam', 'scales', 'row'] },
-  { max: 7, kinds: ['plus', 'minus'] },
-  { max: 8, kinds: ['jam', 'scales', 'plus', 'row'] },
-  { max: 9, kinds: ['scales', 'plus', 'minus'] },
-  { max: 10, kinds: ['jam', 'plus', 'minus', 'row'] },
-  { max: 10, kinds: ['scales', 'plus', 'minus', 'row'] },
+  { max: 3, kinds: ['jam', 'pattern', 'more', 'shape', 'road'] },
+  { max: 5, kinds: ['road', 'jam', 'more', 'pattern', 'row', 'shape'] },
+  { max: 5, kinds: ['more', 'scales', 'road', 'shape', 'jam', 'pattern'] },
+  { max: 5, kinds: ['road', 'plus', 'shape', 'scales', 'pattern', 'more'] },
+  { max: 5, kinds: ['plus', 'pattern', 'minus', 'road', 'row', 'shape'] },
+  { max: 7, kinds: ['more', 'jam', 'road', 'scales', 'shape', 'row', 'pattern'] },
+  { max: 7, kinds: ['plus', 'road', 'minus', 'shape', 'more', 'pattern'] },
+  { max: 8, kinds: ['road', 'scales', 'pattern', 'plus', 'more', 'row', 'shape'] },
+  { max: 9, kinds: ['plus', 'shape', 'minus', 'road', 'scales', 'pattern'] },
+  { max: 10, kinds: ['minus', 'more', 'plus', 'pattern', 'row', 'road', 'shape'] },
+  { max: 10, kinds: ['plus', 'road', 'minus', 'shape', 'row', 'pattern', 'scales'] },
 ];
-const ENDLESS_MATH: MathPlan = { max: 10, kinds: ['row', 'plus', 'scales', 'row', 'minus', 'jam'] };
+const ENDLESS_MATH: MathPlan = { max: 10, kinds: ['row', 'plus', 'road', 'shape', 'minus', 'pattern', 'scales', 'more'] };
 
 const cache = new Map<number, Unit>();
 /** Гряда с любым номером. Сначала азбука, потом раздел «Слоги», дальше гряды не кончаются: слоги, слова, счёт и чтение, каждый раз труднее. */
@@ -235,6 +247,8 @@ export function orderStep(known: string[], used: string[], char?: string, max = 
 
 /** Сочетания, которых в русском нет или которые звучат иначе, чем пишутся */
 const BAD = new Set(['ЖЫ', 'ШЫ', 'ЧЯ', 'ЩЯ', 'ЧЮ', 'ЩЮ', 'ЦЯ', 'ЦЮ', 'ЦЁ', 'ЖЯ', 'ЖЮ', 'ШЯ', 'ШЮ', 'ЧЫ', 'ЩЫ', 'КЫ', 'ГЫ', 'ХЫ', 'ГЯ', 'ГЮ', 'КЯ', 'КЮ', 'ХЯ', 'ХЮ', 'ХЁ', 'ГЁ', 'ФЫ', 'ХУ', 'ЩЁ', 'ЦЕ', 'ЦИ', 'УЙ', 'ЧО', 'ЩО', 'КЁ', 'ФЮ', 'ЗЮ']);
+/** Эти слоги диктор без слова произносит нечётко, а плохой образец хуже, чем никакого */
+['УЛ', 'УТ', 'УЛЬ', 'УСЬ', 'УТЬ'].forEach((x) => BAD.add(x));
 const CONSONANTS = 'МСХРШЛНКТПЗГВДБЖЧЦФЩ';
 
 /** Все слоги из знакомых букв; must — буква, которая обязана участвовать */
@@ -318,8 +332,56 @@ export function rowStep(max: number, tier = 0): Step {
   return { kind: 'row', numbers, hole, options: [answer, ...near.slice(0, 2)].sort((a, b) => a - b) };
 }
 
+/** Тропа чисел. В бесконечной части ступеньки идут дальше: 11–20, 21–30 и так до ста */
+export function roadStep(max: number, tier = 0): Step {
+  const start = int(0, max > 3 ? 4 : 2);
+  const rolls: number[] = [];
+  for (let left = 10 - start; left > 0; left -= rolls[rolls.length - 1]!) rolls.push(left < 2 ? 1 : int(1, 2));
+  return { kind: 'road', from: tier ? int(0, Math.min(9, tier)) * 10 : 0, start, rolls };
+}
+
+/** Где больше: сначала разница бросается в глаза, потом числа всё ближе */
+export function moreStep(max: number, tier = 0): Step {
+  const top = Math.max(5, max);
+  const far = tier || max > 7 ? 1 : max > 3 ? 2 : 3;
+  const rounds: [number, number][] = [];
+  while (rounds.length < 3) {
+    const a = int(1, top);
+    const b = int(1, top);
+    const gap = Math.abs(a - b);
+    if (gap < 1 || (far === 1 ? gap > 3 : gap < far) || rounds.some((r) => r.includes(a) && r.includes(b))) continue;
+    rounds.push([a, b]);
+  }
+  return { kind: 'more', ask: max > 5 && Math.random() < 0.4 ? 'less' : 'more', rounds };
+}
+
+/** Сложи фигуру: сначала три детали и ничего не нужно поворачивать */
+export function shapeStep(max: number, tier = 0): Step {
+  const count = tier ? PUZZLES.length : max <= 3 ? 3 : max <= 5 ? 6 : PUZZLES.length;
+  const puzzle = int(tier ? 2 : 0, count - 1);
+  const turn = max > 3;
+  return { kind: 'shape', puzzle, turns: PUZZLES[puzzle]!.pieces.map((p) => (turn && (p.k === 't' || p.k === 'b') ? int(0, 3) : 0)), lines: tier < 3 && max < 10 };
+}
+
+/** Рисунки для узора: простые и непохожие друг на друга */
+const BEADS: PictureName[] = ['яблоко', 'цветок', 'гриб', 'огурец', 'солнце', 'морковь', 'рыба', 'помидор', 'лук', 'шишка', 'мяч', 'мак'];
+export function patternStep(max: number, tier = 0): Step {
+  const units = max <= 3 ? ['01'] : max <= 5 ? ['01', '001', '011'] : ['001', '011', '012', '0011', ...(tier ? ['0102', '0012'] : [])];
+  const unit = [...pick(units)].map(Number);
+  const beads = shuffle(BEADS);
+  // Правило видно целиком дважды, и только потом начинаются пропуски
+  const holes = max <= 3 ? 1 : int(1, 2);
+  const items = Array.from({ length: Math.min(8, Math.max(6, unit.length * 2 + holes - (unit.length > 3 ? 1 : 0))) }, (_, i) => beads[unit[i % unit.length]!]!);
+  const used = uniq(items);
+  return { kind: 'pattern', items, holes, options: shuffle([...used, ...beads.filter((b) => !used.includes(b)).slice(0, 3 - used.length)]) };
+}
+
 export function mathStep(kind: MathKind, max: number, tier = 0): Step {
   if (kind === 'row') return rowStep(max, tier);
+  if (kind === 'road') return roadStep(max, tier);
+  if (kind === 'more') return moreStep(max, tier);
+  if (kind === 'shape') return shapeStep(max, tier);
+  if (kind === 'pattern') return patternStep(max, tier);
   if (kind === 'jam') return { kind: 'jam', goal: int(max > 5 ? 3 : 1, max), jam: int(0, 4) };
   if (kind === 'scales') {
     const left = int(2, max);
@@ -334,9 +396,10 @@ export function mathStep(kind: MathKind, max: number, tier = 0): Step {
   return { kind: 'crow', plus, a, b, options: [answer, ...near].sort((x, y) => x - y) };
 }
 
-function mathSteps(plan: MathPlan, n: number, hard = 0, tier = 0): Step[] {
+/** at — с какого вида начать; если не указано, со случайного */
+function mathSteps(plan: MathPlan, n: number, hard = 0, tier = 0, at?: number): Step[] {
   const max = Math.min(10, plan.max + hard * 2);
-  const from = int(0, plan.kinds.length - 1);
+  const from = at ?? int(0, plan.kinds.length - 1);
   return Array.from({ length: n }, (_, i) => mathStep(plan.kinds[(from + i) % plan.kinds.length]!, max, tier));
 }
 
@@ -390,7 +453,8 @@ export function buildLesson(node: PathNode, known: string[], weak: string[], har
     const step = orderStep(seen, used, char, 5);
     return step.kind === 'word' ? { ...step, guide: true } : step;
   };
-  const math = mathSteps(MATH[node.unit]!, 1, hard)[0]!;
+  // На каждой ступеньке свой вид счёта, чтобы за гряду встретились все
+  const math = mathSteps(MATH[node.unit]!, 1, hard, 0, Math.floor(node.pos / LEVELS) * (LEVELS - 1) + node.level - 1)[0]!;
 
   // Здесь только буквы. Слоги и чтение — в отдельном разделе после азбуки.
   const byLevel: Record<number, (Step | null)[]> = {
@@ -520,12 +584,14 @@ export function buildWatering(weak: string[], known: string[]): Step[] {
   return steps.slice(0, 7);
 }
 
-export type GameKind = 'trace' | 'build' | 'odd' | 'rain' | 'word' | 'syllables' | 'read' | 'jam' | 'scales' | 'crow';
+export type GameKind = 'trace' | 'build' | 'odd' | 'rain' | 'word' | 'syllables' | 'read' | 'jam' | 'scales' | 'crow' | 'road' | 'more' | 'shape' | 'pattern';
 /** Свободная игра: пять заданий одного вида */
 export function buildFree(game: GameKind, known: string[], max: number): Step[] {
   const letters = known.filter((c) => ALL.includes(c));
   const pool = uniq([...shuffle(letters), ...shuffle([...'АОУМСПКН'])]).slice(0, 5);
   const used: string[] = [];
+  // Дорожка длиннее других заданий, поэтому прогулок три
+  if (game === 'road') return [0, 1, 2].map(() => roadStep(max));
   return pool.map((c, i) => {
     if (game === 'trace') return traceStep([...LETTERS, ...DIGITS].map((g) => g.char).filter((x) => !known.includes(x))[i] ?? c);
     if (game === 'build') return buildStep(c);

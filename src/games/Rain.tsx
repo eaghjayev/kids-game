@@ -8,6 +8,9 @@ import { Art, ND, PopIn, useLater, type Mood } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Hand } from '../ui/Hand';
 import { useScale } from '../ui/scale';
+import { useTwins } from '../ui/Twins';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 
 const NEED = 3;
 const LANES = 4;
@@ -82,6 +85,8 @@ export function Rain({ char: target, others, onDone }: StepProps & { char: strin
   const later = useLater();
   const mistakes = useRef(0);
   const { teach } = useLesson();
+  const twins = useTwins();
+  const [text, setText] = useState<string | null>(null);
   const [caught, setCaught] = useState(0);
   const [mood, setMood] = useState<Mood>('happy');
   const [area, setArea] = useState({ w: 0, h: 0 });
@@ -92,6 +97,9 @@ export function Rain({ char: target, others, onDone }: StepProps & { char: strin
       mistakes.current++;
       sfx('nope');
       setMood('think');
+      // Капли падают дальше, поэтому объясняем словами, без карточки поверх
+      if (target.length === 1) setText(twins.explain(letter, target, false));
+      else say([letter, SAY.rainSyl, target], { after: 250 });
       return false;
     }
     buzz('success');
@@ -100,9 +108,11 @@ export function Rain({ char: target, others, onDone }: StepProps & { char: strin
     const n = caught + 1;
     setCaught(n);
     setMood('happy');
+    setText(null);
     if (n === NEED) {
       setMood('joy');
       sfx('good');
+      say(target.length > 1 ? target : SAY.built(target), { after: 450 });
       later(() => onDone(mistakes.current), 1700);
     }
     return true;
@@ -111,7 +121,7 @@ export function Rain({ char: target, others, onDone }: StepProps & { char: strin
   const size = Math.min((area.w / LANES) * 0.86, 96 * s);
 
   return (
-    <Frame sky={C.sky} ground={C.leaf} mood={mood} text={target.length > 1 ? `Лови слог ${target}` : `Лови букву ${target}`}>
+    <Frame sky={C.sky} ground={C.leaf} mood={mood} text={text ?? (target.length > 1 ? `Лови слог ${target}` : SAY.rain(target))} voice={target.length > 1 ? [SAY.rainSyl, target] : [SAY.rain(target)]}>
       <View style={{ alignItems: 'center', marginTop: 10 * s, zIndex: 2, pointerEvents: 'none' }}>
         <Art xml={CLOUD} box="0 0 165 100" width={210 * s} />
         <Text style={{ position: 'absolute', top: 30 * s, fontFamily: F.bold, fontSize: 64 * s, lineHeight: 78 * s, color: C.tomatoDeep }}>{target}</Text>

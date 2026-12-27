@@ -3,12 +3,14 @@ import { Animated, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { PictureName } from '../art/pictures';
 import { buzz, note, sfx } from '../audio';
-import { praise } from '../data/russian';
+import { pick } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, ND, Pic, PopIn, useLater, type Mood } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Hand } from '../ui/Hand';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 import { Press } from '../ui/Press';
 
 const GOODS: PictureName[] = ['огурец', 'тыква', 'свёкла', 'капуста', 'морковь'];
@@ -37,10 +39,12 @@ export function Scales({ left, start, good, onDone }: StepProps & { left: number
     const total = start + n;
     setAdded(n);
     note(total - 1);
+    if (total <= left) say(String(total));
+    else say(SAY.scalesOver, { after: 200 });
     if (total !== left) {
       if (total > left) mistakes.current++;
       setMood(total > left ? 'think' : 'happy');
-      setText(total > left ? 'Ой, перевесило! Убери лишнее' : null);
+      setText(total > left ? SAY.scalesOver : null);
       return;
     }
     setDone(true);
@@ -48,7 +52,9 @@ export function Scales({ left, start, good, onDone }: StepProps & { left: number
       buzz('success');
       sfx('good');
       setMood('joy');
-      setText(`Поровну! ${praise()}`);
+      const cheer = pick(SAY.cheer);
+      setText(`${SAY.even} ${cheer}`);
+      say([SAY.even, cheer], { after: 300 });
     }, 700);
     later(() => onDone(mistakes.current), 3700);
   };
@@ -86,7 +92,7 @@ export function Scales({ left, start, good, onDone }: StepProps & { left: number
   };
 
   return (
-    <Frame sky={C.teal} ground={C.wood} mood={mood} text={text ?? 'Добавь яблок, чтобы стало поровну'}>
+    <Frame sky={C.teal} ground={C.wood} mood={mood} text={text ?? SAY.scales} voice={[SAY.scales]}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <View style={{ width: beam, height: 290 * s }}>
           <View style={{ position: 'absolute', left: beam / 2 - 9 * s, top: 18 * s, width: 18 * s, height: 252 * s, backgroundColor: C.woodDeep, borderRadius: 6 }} />

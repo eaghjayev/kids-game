@@ -81,6 +81,7 @@ export const ICONS = {
   gear: Array.from({ length: 8 }, (_, i) => `<rect transform="rotate(${i * 45} 50 50)" x="42" y="10" width="16" height="80" rx="5" fill="${C.ink}"/>`).join('') + c(50, 50, 29, C.ink) + c(50, 50, 13, C.sun),
   next: p('M34 16L74 50L34 84Z', C.milk),
   close: l('M26 26L74 74M74 26L26 74', C.milk, 13),
+  sound: p('M12 38H30L54 16V84L30 62H12Z', C.leafDeep) + l('M66 36C74 44 74 56 66 64M78 24C94 40 94 60 78 76', C.leafDeep, 8),
 } as const;
 
 /** Указательный палец; кончик в точке (30, 8). Поле 100×110. */

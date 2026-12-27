@@ -14,6 +14,8 @@ import { Hand } from '../ui/Hand';
 import { Petals } from '../ui/Petals';
 import { BigButton, Press } from '../ui/Press';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { hush, say } from '../voice/say';
 import { Vine } from '../ui/Vine';
 
 const T = ({ children, size, color = C.ink }: { children: string; size: number; color?: string }) => (
@@ -51,25 +53,36 @@ export function Week() {
   );
 }
 
-type Card = 'result' | 'streak' | 'rank' | 'station';
-type Props = { reward: Reward; sunsBefore: number; /** Пятая ступенька пройдена впервые */ station?: Station; onAgain?: () => void; onHome: () => void };
+/** Домик с тёплым окном */
+const HOUSE = `<path d="M50 8L94 48H82V90H18V48H6Z" fill="${C.tomato}"/><path d="M24 46L50 22L76 46V84H24Z" fill="${C.wood}"/><rect x="38" y="48" width="24" height="24" rx="5" fill="${C.sun}"/><path d="M50 48V72M38 60H62" stroke="${C.milk}" stroke-width="4"/>`;
+
+type Card = 'result' | 'streak' | 'rank' | 'station' | 'home';
+type Props = { reward: Reward; sunsBefore: number; /** Пятая ступенька пройдена впервые */ station?: Station; /** Задание без экрана, которое взрослый читает вслух */ home?: string; onAgain?: () => void; onHome: () => void };
 
 /** После урока: солнышки, потом (если есть повод) дни подряд, новое звание, новая гряда. */
-export function RewardScreen({ reward, sunsBefore, station, onAgain, onHome }: Props) {
+export function RewardScreen({ reward, sunsBefore, station, home, onAgain, onHome }: Props) {
   const { s } = useScale();
   const inset = useSafeAreaInsets();
   const state = useStore();
   const streak = streakOf(state.days);
   const rank = rankOf(sunsBefore + reward.suns);
-  const [cards] = useState<Card[]>(() => ['result', ...(station ? (['station'] as const) : []), ...(reward.newDay ? (['streak'] as const) : []), ...(rank.index > rankOf(sunsBefore).index ? (['rank'] as const) : [])]);
+  const [cards] = useState<Card[]>(() => ['result', ...(station ? (['station'] as const) : []), ...(reward.newDay ? (['streak'] as const) : []), ...(rank.index > rankOf(sunsBefore).index ? (['rank'] as const) : []), ...(home ? (['home'] as const) : [])]);
   const [i, setI] = useState(0);
   const card = cards[i]!;
   const last = i === cards.length - 1;
   const days = count(streak, 'день', 'дня', 'дней');
 
-  useEffect(() => sfx(card === 'result' ? 'win' : 'good'), [card]);
+  useEffect(() => {
+    sfx(card === 'result' ? 'win' : card === 'home' ? 'rustle' : 'good');
+    if (card === 'result') say(SAY.finished, { after: 1100 });
+    if (card === 'station') say(station?.char ? [SAY.grown, SAY.built(station.char)] : SAY.stage, { after: 500 });
+    if (card === 'streak') say(SAY.newDay, { after: 500 });
+    if (card === 'rank') say(SAY.rank, { after: 500 });
+    if (card === 'home') say([SAY.home, home!], { after: 400 });
+  }, [card]);
+  useEffect(() => hush, []);
 
-  const sky = card === 'result' ? C.sky : card === 'streak' ? C.lilac : card === 'rank' ? C.pink : C.lime;
+  const sky = card === 'result' ? C.sky : card === 'streak' ? C.lilac : card === 'rank' ? C.pink : card === 'home' ? C.sun : C.lime;
   return (
     <View style={{ flex: 1, backgroundColor: sky, paddingTop: inset.top + 24 * s, alignItems: 'center' }}>
       <View key={card} style={{ flex: 1, width: '100%', paddingHorizontal: 20, alignItems: 'center' }}>
@@ -98,6 +111,15 @@ export function RewardScreen({ reward, sunsBefore, station, onAgain, onHome }: P
             <T size={26 * s}>Новое звание</T>
             <PopIn delay={200}><T size={46 * s}>{rank.name}</T></PopIn>
           </>
+        ) : card === 'home' ? (
+          <>
+            <T size={32 * s}>Задание от ёжика</T>
+            <PopIn delay={150} style={{ marginTop: 20 * s, width: '100%', maxWidth: 460, backgroundColor: C.milk, borderRadius: 34 * s, paddingVertical: 26 * s, paddingHorizontal: 22 * s, alignItems: 'center', gap: 16 * s }}>
+              <Art xml={HOUSE} width={96 * s} />
+              <T size={27 * s}>{home!}</T>
+              <T size={17 * s} color={C.beet}>Прочитайте ребёнку и сделайте вместе, без экрана</T>
+            </PopIn>
+          </>
         ) : (
           <>
             <T size={36 * s}>{station?.char ? 'Буква выросла!' : 'Этап пройден!'}</T>
@@ -114,7 +136,7 @@ export function RewardScreen({ reward, sunsBefore, station, onAgain, onHome }: P
           </>
         )}
         <View style={{ flex: 1 }} />
-        <Hedgehog width={(card === 'streak' || card === 'station' ? 160 : 210) * s} mood="joy" style={{ marginBottom: -12 * s, zIndex: 1 }} />
+        <Hedgehog width={(card === 'streak' || card === 'station' || card === 'home' ? 150 : 210) * s} mood="joy" style={{ marginBottom: -12 * s, zIndex: 1 }} />
       </View>
       <View style={{ width: '100%', zIndex: 2 }}>
         <Hill color={C.leaf} height={40 * s} />
@@ -123,7 +145,7 @@ export function RewardScreen({ reward, sunsBefore, station, onAgain, onHome }: P
           {last && onAgain ? <BigButton title="Ещё раз" icon="again" color={C.beet} onPress={onAgain} /> : null}
         </View>
       </View>
-      {card === 'streak' ? null : <Petals />}
+      {card === 'streak' || card === 'home' ? null : <Petals />}
     </View>
   );
 }
@@ -131,6 +153,10 @@ export function RewardScreen({ reward, sunsBefore, station, onAgain, onHome }: P
 /** Буква пока даётся трудно: предлагаем пять коротких заданий, без укора и без обязательства */
 export function ExtraScreen({ char, onStart, onLater }: { char: string; onStart: () => void; onLater: () => void }) {
   const { s } = useScale();
+  useEffect(() => {
+    say(SAY.extra(char), { after: 350 });
+    return hush;
+  }, []);
   return (
     <View style={{ flex: 1, backgroundColor: C.lilac, alignItems: 'center', justifyContent: 'center', gap: 20 * s, padding: 24 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 * s }}>
@@ -149,6 +175,10 @@ export function BasketScreen({ gift, onOpen, onHome }: { gift: Gift | null; onOp
   const { s } = useScale();
   const inset = useSafeAreaInsets();
   const [taps, setTaps] = useState(0);
+  useEffect(() => {
+    say(SAY.basket, { after: 350 });
+    return hush;
+  }, []);
   const open = taps >= 3;
   const tap = () => {
     if (open) return;
@@ -158,6 +188,7 @@ export function BasketScreen({ gift, onOpen, onHome }: { gift: Gift | null; onOp
     if (n === 3) {
       onOpen();
       sfx('win');
+      if (gift) say(SAY.gift, { after: 900 });
     }
   };
   return (

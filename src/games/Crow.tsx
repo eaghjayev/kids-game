@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Text, View } from 'react-native';
 import { CROW, CROW_BOX } from '../art/characters';
 import { buzz, sfx } from '../audio';
-import { count } from '../data/russian';
+import { count, pick } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, Hedgehog, ND, Pic, useLater, type Mood } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Hand } from '../ui/Hand';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 import { Press } from '../ui/Press';
 
 type Spot = { x: number; y: number };
@@ -42,13 +44,13 @@ export function CrowGame({ plus, a, b, options, onDone }: StepProps & { plus: bo
   const [stage, setStage] = useState<'start' | 'ask' | 'done'>('start');
   const [wrong, setWrong] = useState<number[]>([]);
   const [mood, setMood] = useState<Mood>('happy');
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setStage((st) => (st === 'start' ? 'ask' : st));
-      if (!plus) sfx('rustle');
-    }, 1300);
-    return () => clearTimeout(t);
-  }, [plus]);
+  const [text, setText] = useState<string | null>(null);
+  // Ворона забирает яблоки на словах «Ворона взяла»
+  const onVoice = (i: number) => {
+    if (i !== 1) return;
+    setStage((st) => (st === 'start' ? 'ask' : st));
+    if (!plus) sfx('rustle');
+  };
 
   const answer = (n: number) => {
     if (stage === 'done') return;
@@ -56,12 +58,18 @@ export function CrowGame({ plus, a, b, options, onDone }: StepProps & { plus: bo
       sfx('nope');
       setMood('think');
       setWrong([...wrong, n]);
+      setStage('ask');
+      const tip = plus ? SAY.plusWrong : SAY.minusWrong;
+      setText(tip);
+      say(tip, { after: 250 });
       return;
     }
     setStage('done');
     setMood('joy');
     buzz('success');
     sfx('good');
+    setText(null);
+    say([String(result), pick(SAY.cheer)], { after: 450 });
     later(() => onDone(wrong.length), 3000);
   };
 
@@ -91,7 +99,8 @@ export function CrowGame({ plus, a, b, options, onDone }: StepProps & { plus: bo
   return (
     <Frame
       sky={C.lilac} ground={C.leaf} mood={mood}
-      text={plus ? `У меня ${apples(a)}, и ещё ${b} на траве. Сколько всего?` : `Было ${apples(a)}. Ворона взяла ${b}. Сколько осталось?`}
+      voice={plus ? [SAY.iHave(a), SAY.onGrass(b), SAY.total] : [SAY.was(a), SAY.crow(b), SAY.left]} onVoice={onVoice}
+      text={text ?? (plus ? `У меня ${apples(a)}, и ещё ${b} на траве. Сколько всего?` : `Было ${apples(a)}. Ворона взяла ${b}. Сколько осталось?`)}
     >
       <View style={{ flex: 1, marginTop: 8 }} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
         {h > 0 ? (

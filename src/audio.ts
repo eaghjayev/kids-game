@@ -2,6 +2,7 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 import { getState } from './store';
+import { initVoice } from './voice/say';
 
 const SOURCES = {
   note1: require('../assets/sounds/note1.wav'),
@@ -23,11 +24,13 @@ const players = new Map<Sfx, AudioPlayer>();
 
 /** Загружаем всё заранее, чтобы звук шёл сразу за касанием. */
 export function initAudio() {
+  initVoice();
   setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
   for (const name of Object.keys(SOURCES) as Sfx[]) {
     try {
       const player = createAudioPlayer(SOURCES[name]);
-      player.volume = 0.6;
+      // Тише голоса, чтобы не заглушать слова
+      player.volume = 0.45;
       // Перематываем сразу после окончания — следующее касание не ждёт перемотки
       player.addListener('playbackStatusUpdate', (s) => {
         if (s.didJustFinish) {

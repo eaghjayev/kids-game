@@ -3,6 +3,8 @@
 import { DIGITS, GLYPHS, LETTERS } from '../src/data/letters.ts';
 import { WORD, WORDS } from '../src/data/words.ts';
 import { difference, partAt, partsOf, SAME } from '../src/data/parts.ts';
+import { PUZZLES } from '../src/data/puzzles.ts';
+import { HOME_LETTERS } from '../src/data/home.ts';
 import { streakOf } from '../src/progress/days.ts';
 import { buildExtra, buildFree, dueFor, FONT_COUNT, LETTER_TASKS, buildLesson, buildWatering, charsOf, ENDLESS_FROM, LETTER_UNITS, ORDER, unitAt, UNIT_NODES, type GameKind, type Step } from '../src/progress/lessons.ts';
 
@@ -44,6 +46,19 @@ function check(s: Step, at: string) {
   if (s.kind === 'jam') need(s.goal >= 1 && s.goal <= 10, id);
   if (s.kind === 'scales') need(s.start >= 0 && s.start < s.left && s.left <= 10, id);
   if (s.kind === 'row') need(s.options.length === 3 && distinct(s.options) && s.options.includes(s.numbers[s.hole]!) && s.numbers.every((n) => n > 0 && n <= 100) && s.options.filter((o) => s.numbers.includes(o)).length === 1, id);
+  if (s.kind === 'road') need(s.from % 10 === 0 && s.from <= 90 && s.start >= 0 && s.start < 10 && s.rolls.every((r) => r === 1 || r === 2) && s.start + s.rolls.reduce((a, b) => a + b, 0) === 10, id);
+  if (s.kind === 'more') need(s.rounds.length === 3 && s.rounds.every(([a, b]) => a !== b && a >= 1 && b >= 1 && a <= 10 && b <= 10), id);
+  if (s.kind === 'shape') {
+    const p = PUZZLES[s.puzzle];
+    need(!!p && s.turns.length === p.pieces.length && s.turns.every((t) => t >= 0 && t < 4), id);
+  }
+  if (s.kind === 'pattern') {
+    const shown = s.items.slice(0, -s.holes);
+    // Правило угадывается: одно и то же звено видно хотя бы дважды и каждая пропавшая картинка уже встречалась
+    const period = [2, 3, 4].find((n) => s.items.every((x, i) => i < n || x === s.items[i - n]))!;
+    need(s.holes >= 1 && s.holes <= 2 && s.items.length <= 8 && !!period && shown.length >= period + 1 && s.items.slice(-s.holes).every((x) => shown.includes(x)), id);
+    need(s.options.length === 3 && distinct(s.options) && s.items.slice(-s.holes).every((x) => s.options.includes(x)), id);
+  }
   if (s.kind === 'crow') {
     const answer = s.plus ? s.a + s.b : s.a - s.b;
     need(s.a >= 1 && s.b >= 1 && s.b <= 5 && answer >= 0 && (s.plus ? answer : s.a) <= 10 && s.options.includes(answer) && new Set(s.options).size === 3, id);
@@ -85,12 +100,27 @@ for (let run = 0; run < 60; run++) {
   }
   known.filter((c) => ALL.includes(c)).forEach((c) => buildExtra(c, known).forEach((s) => check(s, 'закрепление')));
   buildWatering(known, known).forEach((s) => check(s, 'полив'));
-  for (const g of ['trace', 'build', 'odd', 'rain', 'word', 'syllables', 'read', 'jam', 'scales', 'crow'] as GameKind[]) for (const k of [[], known]) {
+  for (const g of ['trace', 'build', 'odd', 'rain', 'word', 'syllables', 'read', 'jam', 'scales', 'crow', 'road', 'more', 'shape', 'pattern'] as GameKind[]) for (const k of [[], known]) {
     const f = buildFree(g, k, run % 2 ? 5 : 10);
-    need(f.length === 5, `свободная ${g}`);
+    need(f.length === (g === 'road' ? 3 : 5), `свободная ${g}`);
     f.forEach((s) => check(s, g));
   }
 }
+for (const p of PUZZLES) {
+  // Детали не выходят за поле и не накрывают друг друга
+  const area: Record<string, number> = {};
+  for (const x of p.pieces) {
+    const n = x.k === 'q' || x.k === 'b' ? 2 : 1;
+    need(x.x >= 0 && x.y >= 0 && x.x + n <= p.w && x.y + n <= p.h, `${p.id}: деталь за полем`);
+    for (let i = 0; i < n * 10; i++) for (let j = 0; j < n * 10; j++) {
+      const [a, b] = [(i + 0.5) / 10 / n, (j + 0.37) / 10 / n];
+      const inside = x.k === 's' || x.k === 'q' || [b > a, a + b < 1, a > b, a + b > 1][x.r];
+      const key = `${x.x * 10 + i},${x.y * 10 + j}`;
+      if (inside) need(!area[key], `${p.id}: детали накрывают друг друга`), (area[key] = 1);
+    }
+  }
+}
+for (const c of ALL) need(!!HOME_LETTERS[c], `нет задания для дома: ${c}`);
 need(DIGITS.every((d) => Array.from({ length: LETTER_UNITS }, (_, i) => unitAt(i)).some((u) => u.stations.some((s) => s.digit === d.char))), 'не все цифры');
 need(streakOf(['2026-12-25', '2026-12-26', '2026-12-27'], '2026-12-27') === 3, 'серия');
 need(streakOf(['2026-12-24', '2026-12-26'], '2026-12-27') === 2, 'пропуск одного дня прощается');

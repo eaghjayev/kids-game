@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Text, View } from 'react-native';
+import { Animated, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SPROUT } from '../art/characters';
+import { ICONS, SPROUT } from '../art/characters';
+import { useStore } from '../store';
+import { repeat, say } from '../voice/say';
 
 import { C, F } from '../theme';
 import { Art, Hedgehog, Hill, ND, type Mood } from './Art';
@@ -39,14 +41,23 @@ type FrameProps = {
   ground: string;
   /** Что написано у ёжика */
   text: string;
+  /** Что он говорит в начале задания; остальное игра произносит сама. Без неё читает надпись */
+  voice?: string[];
+  /** Началась фраза с этим номером */
+  onVoice?: (i: number) => void;
   mood?: Mood;
   children: ReactNode;
 };
 
-export function Frame({ sky, ground, text, mood = 'happy', children }: FrameProps) {
+export function Frame({ sky, ground, text, voice, onVoice, mood = 'happy', children }: FrameProps) {
   const { s } = useScale();
   const inset = useSafeAreaInsets();
   const { progress, onHome } = useContext(LessonContext);
+  const { talk } = useStore();
+  useEffect(() => {
+    say(voice ?? [text], { after: 350, onPart: onVoice });
+    // Только при входе в задание: перерисовка не должна обрывать фразу
+  }, []);
   return (
     <View style={{ flex: 1, backgroundColor: sky }}>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
@@ -60,11 +71,14 @@ export function Frame({ sky, ground, text, mood = 'happy', children }: FrameProp
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, marginTop: 10 * s }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Повторить" onPress={repeat} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
         <Hedgehog width={92 * s} mood={mood} />
         <View style={{ width: 0, height: 0, borderTopWidth: 9, borderBottomWidth: 9, borderRightWidth: 14, borderTopColor: 'transparent', borderBottomColor: 'transparent', borderRightColor: C.milk, marginLeft: 6, marginRight: -1 }} />
-        <View accessibilityRole="header" accessibilityLabel={`Задание: ${text}`} style={{ flex: 1, backgroundColor: C.milk, borderRadius: 22, paddingVertical: 12 * s, paddingHorizontal: 16, minHeight: 64 * s, justifyContent: 'center' }}>
-          <Text style={{ fontFamily: F.bold, fontSize: 21 * s, lineHeight: 26 * s, color: C.ink }}>{text}</Text>
+        <View accessibilityRole="header" accessibilityLabel={`Задание: ${text}`} style={{ flex: 1, backgroundColor: C.milk, borderRadius: 22, paddingVertical: 12 * s, paddingHorizontal: 16, minHeight: 64 * s, flexDirection: 'row', alignItems: 'center', gap: 8 * s }}>
+          <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 21 * s, lineHeight: 26 * s, color: C.ink }}>{text}</Text>
+          {talk ? <Art xml={ICONS.sound} width={26 * s} /> : null}
         </View>
+        </Pressable>
       </View>
 
       <View style={{ flex: 1, paddingBottom: inset.bottom, width: '100%', maxWidth: 680, alignSelf: 'center' }}>{children}</View>

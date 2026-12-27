@@ -8,6 +8,9 @@ import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Hand } from '../ui/Hand';
 import { Press } from '../ui/Press';
 import { useScale } from '../ui/scale';
+import { useTwins } from '../ui/Twins';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 
 /** Найди букву внутри слова: в начале, в середине или в конце. Если их несколько — все. */
 export function Find({ char, word, onDone }: StepProps & { char: string; word: PictureName }) {
@@ -19,8 +22,11 @@ export function Find({ char, word, onDone }: StepProps & { char: string; word: P
   const [found, setFound] = useState<number[]>([]);
   const [wrong, setWrong] = useState<number | null>(null);
   const [mood, setMood] = useState<Mood>('happy');
+  const [text, setText] = useState<string | null>(null);
   const mistakes = useRef(0);
+  const twins = useTwins();
   const done = found.length === total;
+  const task = total > 1 ? SAY.findAll(char) : SAY.find(char);
 
   const tap = (i: number) => {
     if (done || found.includes(i)) return;
@@ -29,16 +35,19 @@ export function Find({ char, word, onDone }: StepProps & { char: string; word: P
       sfx('nope');
       setWrong(i);
       setMood('think');
+      setText(twins.explain(letters[i]!, char));
       return;
     }
     const next = [...found, i];
     setFound(next);
     setWrong(null);
+    setText(null);
     buzz();
     note(next.length * 2);
     if (next.length < total) return setMood('happy');
     setMood('joy');
     sfx('good');
+    say([SAY.built(char), word], { after: 450 });
     later(() => onDone(mistakes.current), 1700);
   };
 
@@ -46,7 +55,7 @@ export function Find({ char, word, onDone }: StepProps & { char: string; word: P
   const tile = Math.min(76 * s, (Math.min(width, 680) - 28 - gap * (letters.length - 1)) / letters.length);
   const target = letters.findIndex((l, i) => l === char && !found.includes(i));
   return (
-    <Frame sky={C.pink} ground={C.leaf} mood={mood} text={total > 1 ? `Найди все буквы ${char}` : `Найди букву ${char}`}>
+    <Frame sky={C.pink} ground={C.leaf} mood={mood} text={text ?? task} voice={[task, word]}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 34 * s }}>
         <PopIn style={{ flexDirection: 'row', alignItems: 'center', gap: 18 * s }}>
           <View style={{ width: 92 * s, height: 92 * s, borderRadius: 28 * s, backgroundColor: C.sun, alignItems: 'center', justifyContent: 'center' }}>
@@ -81,6 +90,7 @@ export function Find({ char, word, onDone }: StepProps & { char: string; word: P
         </View>
       </View>
       <View style={{ height: 96 * s }} />
+      {twins.view}
     </Frame>
   );
 }

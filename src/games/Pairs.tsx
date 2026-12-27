@@ -3,13 +3,15 @@ import { Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { buzz, note, sfx } from '../audio';
 import { GLYPHS } from '../data/letters';
-import { shuffle } from '../data/russian';
+import { pick, shuffle } from '../data/russian';
 import { C, F } from '../theme';
 import { Pic, useLater, type Mood } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Press } from '../ui/Press';
 import { Hand } from '../ui/Hand';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 
 const VINES = [C.leafDeep, C.beet, C.tomato];
 
@@ -27,12 +29,14 @@ export function Pairs({ chars, onDone }: StepProps & { chars: string[] }) {
   const [chosen, setChosen] = useState<{ side: 'left' | 'right'; char: string } | null>(null);
   const [found, setFound] = useState<string[]>([]);
   const [mood, setMood] = useState<Mood>('happy');
+  const [text, setText] = useState<string | null>(null);
   const mistakes = useRef(0);
 
   const tap = (side: 'left' | 'right', char: string) => {
     if (!chosen || chosen.side === side) {
       setChosen({ side, char });
       sfx('pop');
+      say(side === 'left' ? char : GLYPHS.get(char)!.word);
       return;
     }
     setChosen(null);
@@ -40,13 +44,17 @@ export function Pairs({ chars, onDone }: StepProps & { chars: string[] }) {
       mistakes.current++;
       sfx('nope');
       setMood('think');
+      setText(SAY.pairsWrong);
+      say([GLYPHS.get(side === 'right' ? char : chosen.char)!.word, SAY.pairsWrong], { after: 250 });
       return;
     }
     const next = [...found, char];
     setFound(next);
+    setText(null);
     setMood('happy');
     note(next.length * 2 - 1);
     buzz();
+    say(next.length < chars.length ? [char, GLYPHS.get(char)!.word] : [char, GLYPHS.get(char)!.word, pick(SAY.cheer)], { after: 200 });
     if (next.length < chars.length) return;
     setMood('joy');
     sfx('good');
@@ -72,7 +80,7 @@ export function Pairs({ chars, onDone }: StepProps & { chars: string[] }) {
   };
 
   return (
-    <Frame sky={C.teal} ground={C.leaf} mood={mood} text="Соедини букву и картинку">
+    <Frame sky={C.teal} ground={C.leaf} mood={mood} text={text ?? SAY.pairs} voice={[SAY.pairs]}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <View style={{ width: w, height: row * 3, flexDirection: 'row', justifyContent: 'space-between' }}>
           <Svg width={w} height={row * 3} style={{ position: 'absolute', pointerEvents: 'none' }}>

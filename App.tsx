@@ -10,6 +10,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, BackHandler } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { initAudio } from './src/audio';
+import { homeTask } from './src/data/home';
+import { dayKey } from './src/progress/days';
 import { LEVELS, buildExtra, buildFree, buildLesson, buildWatering, traceStep, type GameKind, type PathNode, type Station, type Step } from './src/progress/lessons';
 import { GamesScreen } from './src/screens/Games';
 import { GardenScreen } from './src/screens/Garden';
@@ -18,7 +20,7 @@ import { Lesson } from './src/screens/Lesson';
 import { Parents } from './src/screens/Parents';
 import { PathScreen } from './src/screens/Path';
 import { BasketScreen, ExtraScreen, RewardScreen } from './src/screens/Reward';
-import { closeLetter, finishLesson, getState, giftOf, knownChars, levelOf, loadState, openBasket, settleLetter, thirsty, type Reward } from './src/store';
+import { closeLetter, finishLesson, getState, giftOf, knownChars, levelOf, loadState, openBasket, setState, settleLetter, thirsty, type Reward } from './src/store';
 import { ND } from './src/ui/Art';
 import { Tabs, type Tab } from './src/ui/Tabs';
 
@@ -30,7 +32,7 @@ type Scene =
   | { place: 'tabs' }
   | { place: 'parents' }
   | { place: 'lesson'; key: number; source: Source; steps: Step[] }
-  | { place: 'reward'; key: number; source: Source; reward: Reward; before: number; station?: Station }
+  | { place: 'reward'; key: number; source: Source; reward: Reward; before: number; station?: Station; home?: string }
   | { place: 'extra'; char: string }
   | { place: 'basket'; node: PathNode };
 
@@ -83,7 +85,7 @@ export default function App() {
   if (!ready) return null;
 
   const start = (source: Source) => setScene({ place: 'lesson', key: Date.now(), source, steps: stepsFor(source) });
-  const finish = (source: Source, mistakes: number) => {
+  const finish = (source: Source, mistakes: number, steps: Step[]) => {
     if (source.from === 'bed') return home();
     if (source.from === 'extra') settleLetter(source.char);
     const s = getState();
@@ -91,7 +93,12 @@ export default function App() {
     const station = node?.level === LEVELS && !levelOf(s, node) ? node.station : undefined;
     const before = s.suns;
     if (station?.char) closeLetter(station.char);
-    setScene({ place: 'reward', key: Date.now(), source, before, station, reward: finishLesson({ node, mistakes, free: source.from === 'game' }) });
+    const reward = finishLesson({ node, mistakes, free: source.from === 'game' });
+    // Задание для дома — раз в день, после первого урока на тропинке; потом его можно найти в разделе для взрослых
+    const day = dayKey();
+    const task = node && s.home.day !== day ? homeTask(node.station.char, steps.map((x) => x.kind), getState().days.length - 1) : undefined;
+    if (task) setState({ home: { day, text: task } });
+    setScene({ place: 'reward', key: Date.now(), source, before, station, home: task, reward });
   };
 
   const view = () => {
@@ -109,9 +116,9 @@ export default function App() {
           </>
         );
       case 'lesson':
-        return <Lesson steps={scene.steps} focus={scene.source.from === 'path' ? scene.source.node.station.char : undefined} onQuit={home} onFinish={(m) => finish(scene.source, m)} />;
+        return <Lesson steps={scene.steps} focus={scene.source.from === 'path' ? scene.source.node.station.char : undefined} onQuit={home} onFinish={(m) => finish(scene.source, m, scene.steps)} />;
       case 'reward':
-        return <RewardScreen reward={scene.reward} sunsBefore={scene.before} station={scene.station} onHome={() => (scene.station?.char && getState().shaky.includes(scene.station.char) ? setScene({ place: 'extra', char: scene.station.char }) : home())} onAgain={scene.source.from === 'game' ? () => start(scene.source) : undefined} />;
+        return <RewardScreen reward={scene.reward} sunsBefore={scene.before} station={scene.station} home={scene.home} onHome={() => (scene.station?.char && getState().shaky.includes(scene.station.char) ? setScene({ place: 'extra', char: scene.station.char }) : home())} onAgain={scene.source.from === 'game' ? () => start(scene.source) : undefined} />;
       case 'extra':
         return <ExtraScreen char={scene.char} onStart={() => start({ from: 'extra', char: scene.char })} onLater={home} />;
       case 'basket':

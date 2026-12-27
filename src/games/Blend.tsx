@@ -6,6 +6,8 @@ import { ND, Pic, PopIn, useLater } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Hand } from '../ui/Hand';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 
 /** Слияние: улитка везёт первую букву ко второй, и получается слог. М → А = МА */
 export function Blend({ a, b, onDone }: StepProps & { a: string; b: string }) {
@@ -30,6 +32,7 @@ export function Blend({ a, b, onDone }: StepProps & { a: string; b: string }) {
       setDone(true);
       sfx('good');
       buzz('success');
+      say(`${a}${b}`, { after: 350 });
       later(() => onDone(0), 1900);
     });
   };
@@ -78,7 +81,7 @@ export function Blend({ a, b, onDone }: StepProps & { a: string; b: string }) {
     </View>
   );
   return (
-    <Frame sky={C.lilac} ground={C.leaf} mood={done ? 'joy' : 'happy'} text={done ? `${a} и ${b} — вместе ${a}${b}` : `Довези ${a} до ${b}`}>
+    <Frame sky={C.lilac} ground={C.leaf} mood={done ? 'joy' : 'happy'} text={done ? `${a} и ${b} — вместе ${a}${b}` : `Довези ${a} до ${b}`} voice={[SAY.blend]}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <View style={{ height: 180 * s, justifyContent: 'center' }}>
           {done ? (

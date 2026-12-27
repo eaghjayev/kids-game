@@ -2,12 +2,15 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { berry } from '../art/characters';
 import { buzz, sfx } from '../audio';
+import { pick } from '../data/russian';
 import { C, F } from '../theme';
 import { Art, PopIn, useLater, type Mood } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Hand } from '../ui/Hand';
 import { Press } from '../ui/Press';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 
 /** Какое число пропало с забора? Пока числа маленькие, под каждым столько же ягод. */
 export function Row({ numbers, hole, options, onDone }: StepProps & { numbers: number[]; hole: number; options: number[] }) {
@@ -18,6 +21,8 @@ export function Row({ numbers, hole, options, onDone }: StepProps & { numbers: n
   const [wrong, setWrong] = useState<number[]>([]);
   const [done, setDone] = useState(false);
   const [mood, setMood] = useState<Mood>('happy');
+  const [text, setText] = useState<string | null>(null);
+  const [lit, setLit] = useState(-1);
   const small = Math.max(...numbers) <= 10;
 
   const tap = (n: number) => {
@@ -26,11 +31,17 @@ export function Row({ numbers, hole, options, onDone }: StepProps & { numbers: n
       sfx('nope');
       setMood('think');
       setWrong([...wrong, n]);
+      setText(hole ? SAY.rowWrong : SAY.rowFirst);
+      // Считаем вслух до пустой доски, доски подсвечиваются по очереди
+      say(hole ? [SAY.rowWrong, ...numbers.slice(0, hole).map(String)] : SAY.rowFirst, { after: 250, onPart: (i) => setLit(i - 1) });
       return;
     }
     setDone(true);
+    setText(null);
+    setLit(-1);
     setMood('joy');
     sfx('good');
+    say([String(answer), pick(SAY.cheer)], { after: 400 });
     buzz('success');
     later(() => onDone(wrong.length), 1700);
   };
@@ -38,7 +49,7 @@ export function Row({ numbers, hole, options, onDone }: StepProps & { numbers: n
   const gap = 8 * s;
   const board = Math.min(96 * s, (Math.min(width, 620) - 32 - gap * (numbers.length - 1)) / numbers.length);
   return (
-    <Frame sky={C.sky} ground={C.leaf} mood={mood} text="Какое число пропало?">
+    <Frame sky={C.sky} ground={C.leaf} mood={mood} text={text ?? SAY.row} voice={[SAY.row]}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <View>
           <View style={{ position: 'absolute', left: -14 * s, right: -14 * s, top: board * 1.35, height: 18 * s, borderRadius: 9 * s, backgroundColor: C.woodDeep }} />
@@ -46,7 +57,7 @@ export function Row({ numbers, hole, options, onDone }: StepProps & { numbers: n
             {numbers.map((n, i) => {
               const open = i === hole && !done;
               return (
-                <View key={i} style={{ width: board, height: board * 1.8, borderTopLeftRadius: board * 0.5, borderTopRightRadius: board * 0.5, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, backgroundColor: open ? C.milk : C.wood, borderWidth: open ? 4 : 0, borderStyle: 'dashed', borderColor: C.tomatoDeep, alignItems: 'center', paddingTop: board * 0.36 }}>
+                <View key={i} style={{ width: board, height: board * 1.8, borderTopLeftRadius: board * 0.5, borderTopRightRadius: board * 0.5, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, backgroundColor: open ? C.milk : lit === i ? C.tomato : C.wood, borderWidth: open ? 4 : 0, borderStyle: 'dashed', borderColor: C.tomatoDeep, alignItems: 'center', paddingTop: board * 0.36 }}>
                   {open ? null : <PopIn><Text style={{ fontFamily: F.bold, fontSize: board * (n > 99 ? 0.42 : 0.56), lineHeight: board * 0.72, color: i === hole ? C.sun : C.milk }}>{n}</Text></PopIn>}
                 </View>
               );

@@ -7,6 +7,8 @@ import { C, F } from '../theme';
 import { useLater, type Mood } from '../ui/Art';
 import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 import { RATIO, strokesOf, Vine, VIEW } from '../ui/Vine';
 
 /** Без дорожки рука гуляет сильнее, чем на обводке */
@@ -51,6 +53,7 @@ export function Write({ char, onDone }: StepProps & { char: string }) {
       else {
         setMood('joy');
         sfx('good');
+        say(SAY.built(char), { after: 450 });
         later(() => onDone(misses.current > 1 ? 1 : 0), 1700);
       }
     }
@@ -62,6 +65,7 @@ export function Write({ char, onDone }: StepProps & { char: string }) {
       live.current = { stroke: live.current.stroke, index: 0 };
       if (live.current.stroke < strokes.length) {
         misses.current++;
+        say(misses.current === 2 ? SAY.writeHelp : SAY.writeAgain, { after: 250 });
         setTries((t) => t + 1);
         setMood('think');
         sfx('nope');
@@ -105,7 +109,7 @@ export function Write({ char, onDone }: StepProps & { char: string }) {
 
   const dot = strokes[pos.stroke]?.[0];
   return (
-    <Frame sky={C.lilac} ground={C.leaf} mood={mood} text={finished ? 'Получилось!' : help ? `Вот дорожка для буквы ${char}` : `Напиши букву ${char}. Начни с точки`}>
+    <Frame sky={C.lilac} ground={C.leaf} mood={mood} text={finished ? 'Получилось!' : help ? SAY.writeHelp : SAY.write(char)} voice={[SAY.write(char)]}>
       <View style={{ flex: 1, margin: 16 * s, marginBottom: 12 * s, backgroundColor: C.soil, borderRadius: 40 * s, padding: 10 * s }}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
           {size > 0 ? (

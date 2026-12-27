@@ -61,6 +61,12 @@ export function Parents({ onHome }: { onHome: () => void }) {
       <ScrollView contentContainerStyle={{ padding: 22, paddingBottom: inset.bottom + 30, gap: 14, width: '100%', maxWidth: 620, alignSelf: 'center' }}>
         {!open ? <Gate onOpen={() => setOpen(true)} /> : (
           <>
+            {state.home.text ? (
+              <View style={{ backgroundColor: C.sun, borderRadius: 26, padding: 18, gap: 6 }}>
+                <T size={17}>Задание для дома</T>
+                <T>{state.home.text}</T>
+              </View>
+            ) : null}
             <Row title="Уроков в день">
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 {([1, 2, 3] as const).map((n) => <Choice key={n} on={state.goal === n} title={String(n)} onPress={() => setState({ goal: n })} />)}
@@ -81,6 +87,7 @@ export function Parents({ onHome }: { onHome: () => void }) {
                 <Choice on={state.max === 10} title="10" onPress={() => setState({ max: 10 })} />
               </View>
             </Row>
+            <Row title="Голос ёжика"><Switch accessibilityLabel="Голос ёжика" value={state.talk} onValueChange={(talk) => setState({ talk })} {...toggle} /></Row>
             <Row title="Звуки"><Switch accessibilityLabel="Звуки" value={state.sound} onValueChange={(sound) => setState({ sound })} {...toggle} /></Row>
             <Row title={`Посажено букв и цифр: ${state.planted.length} из 43`}>
               {asking ? null : <Choice on={false} title="Сбросить" onPress={() => setAsking(true)} />}
@@ -95,7 +102,7 @@ export function Parents({ onHome }: { onHome: () => void }) {
               </View>
             ) : null}
             {weak.length ? <T size={17}>{`Стоит повторить: ${weak.join(', ')}`}</T> : null}
-            <T size={17}>Ёжик не разговаривает, поэтому слова и слоги лучше читать вслух вместе. Называйте звуки: «б», а не «бэ». Рука на экране показывает новые задания.</T>
+            <T size={17}>Ёжик читает задания вслух; чтобы повторить, коснитесь его. Он называет буквы по именам, а вы, когда читаете слоги вместе, называйте звуки: «б», а не «бэ». Рука на экране показывает новые задания.</T>
           </>
         )}
       </ScrollView>

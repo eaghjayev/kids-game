@@ -10,6 +10,8 @@ import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Hand } from '../ui/Hand';
 import { Press } from '../ui/Press';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 import { RATIO, VIEW } from '../ui/Vine';
 
 const COLORS = [C.tomato, C.skyDeep, C.sunDeep, C.leaf, C.plum, C.beet];
@@ -27,6 +29,7 @@ export function Build({ char, tiles, onDone }: StepProps & { char: string; tiles
   const [placed, setPlaced] = useState<{ tile: number; part: number }[]>([]);
   const [wrong, setWrong] = useState<number[]>([]);
   const [mood, setMood] = useState<Mood>('happy');
+  const [text, setText] = useState<string | null>(null);
   const [h, setH] = useState(0);
   const mistakes = useRef(0);
   const done = placed.length === parts.length;
@@ -41,16 +44,20 @@ export function Build({ char, tiles, onDone }: StepProps & { char: string; tiles
       setWrong([...wrong, i]);
       setMood('think');
       sfx('nope');
+      setText(SAY.buildWrong);
+      say(SAY.buildWrong, { after: 250 });
       return;
     }
     const next = [...placed, { tile: i, part }];
     setPlaced(next);
+    setText(null);
     setMood('happy');
     buzz();
     note(next.length * 2 - 1);
     if (next.length < parts.length) return;
     setMood('joy');
     sfx('good');
+    say(SAY.built(char), { after: 450 });
     later(() => onDone(mistakes.current), 1700);
   };
 
@@ -60,7 +67,7 @@ export function Build({ char, tiles, onDone }: StepProps & { char: string; tiles
   const outline = teach || mistakes.current > 1;
   const hint = tiles.findIndex((_, i) => !placed.some((x) => x.tile === i) && placeFor(i) >= 0);
   return (
-    <Frame sky={C.sun} ground={C.wood} mood={mood} text={done ? `Это буква ${char}!` : `Собери букву ${char}`}>
+    <Frame sky={C.sun} ground={C.wood} mood={mood} text={done ? SAY.built(char) : text ?? SAY.build(char)} voice={[SAY.build(char)]}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', marginTop: 10 * s }} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
         {h ? (
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 * s }}>

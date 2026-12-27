@@ -7,6 +7,9 @@ import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Hand } from '../ui/Hand';
 import { Press } from '../ui/Press';
 import { useScale } from '../ui/scale';
+import { useTwins } from '../ui/Twins';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 
 const TILT = [-7, 5, -4, 6, -5, 4, -6, 7, -3];
 
@@ -18,7 +21,9 @@ export function Fonts({ char, cells, onDone }: StepProps & { char: string; cells
   const [found, setFound] = useState<number[]>([]);
   const [wrong, setWrong] = useState<number[]>([]);
   const [mood, setMood] = useState<Mood>('happy');
+  const [text, setText] = useState<string | null>(null);
   const mistakes = useRef(0);
+  const twins = useTwins();
   const total = cells.filter((x) => x.char === char).length;
   const done = found.length === total;
 
@@ -29,16 +34,19 @@ export function Fonts({ char, cells, onDone }: StepProps & { char: string; cells
       setWrong([...wrong, i]);
       setMood('think');
       sfx('nope');
+      setText(twins.explain(cells[i]!.char, char));
       return;
     }
     const next = [...found, i];
     setFound(next);
     setMood('happy');
+    setText(null);
     buzz();
     note(next.length);
     if (next.length < total) return;
     setMood('joy');
     sfx('good');
+    say(SAY.built(char), { after: 500 });
     later(() => onDone(mistakes.current), 1600);
   };
 
@@ -46,7 +54,7 @@ export function Fonts({ char, cells, onDone }: StepProps & { char: string; cells
   const cell = Math.min(108 * s, (Math.min(width, 560) - 36 - gap * 2) / 3);
   const hint = cells.findIndex((x, i) => x.char === char && !found.includes(i));
   return (
-    <Frame sky={C.teal} ground={C.leaf} mood={mood} text={`Найди все буквы ${char}`}>
+    <Frame sky={C.teal} ground={C.leaf} mood={mood} text={text ?? SAY.findAll(char)} voice={[SAY.findAll(char)]}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 20 * s }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 * s }}>
           <View style={{ width: 84 * s, height: 84 * s, borderRadius: 26 * s, backgroundColor: C.sun, alignItems: 'center', justifyContent: 'center' }}>
@@ -72,6 +80,7 @@ export function Fonts({ char, cells, onDone }: StepProps & { char: string; cells
         </View>
       </View>
       <View style={{ height: 90 * s }} />
+      {twins.view}
     </Frame>
   );
 }

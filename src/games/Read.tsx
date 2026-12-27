@@ -9,6 +9,8 @@ import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Hand } from '../ui/Hand';
 import { Press } from '../ui/Press';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 
 /** Прочитай и найди картинку. Слоги одного слова окрашены по очереди — так легче читать. */
 export function Read({ text, answer, options, onDone }: StepProps & { text: string; answer: PictureName[]; options: PictureName[][] }) {
@@ -18,6 +20,7 @@ export function Read({ text, answer, options, onDone }: StepProps & { text: stri
   const [wrong, setWrong] = useState<number[]>([]);
   const [done, setDone] = useState(false);
   const [mood, setMood] = useState<Mood>('happy');
+  const [text2, setText] = useState<string | null>(null);
   const many = answer.length > 1;
 
   const tap = (i: number) => {
@@ -26,11 +29,16 @@ export function Read({ text, answer, options, onDone }: StepProps & { text: stri
       sfx('nope');
       setMood('think');
       setWrong([...wrong, i]);
+      const got = options[i]!;
+      setText(many ? SAY.readAgain : `Это ${got[0]}. ${SAY.readWrong}`);
+      say(many ? SAY.readAgain : [got[0]!, SAY.readWrong], { after: 250 });
       return;
     }
     setDone(true);
+    setText(null);
     setMood('joy');
     sfx('good');
+    say(answer, { after: 450 });
     buzz('success');
     later(() => onDone(wrong.length), 1700);
   };
@@ -40,7 +48,7 @@ export function Read({ text, answer, options, onDone }: StepProps & { text: stri
   const pic = many ? Math.min(78 * s, w / answer.length - 30) : card * 0.76;
   const size = many ? 32 * s : Math.min(66 * s, (w - 40) / (text.length * 0.74));
   return (
-    <Frame sky={C.lime} ground={C.leaf} mood={mood} text="Прочитай и найди картинку">
+    <Frame sky={C.lime} ground={C.leaf} mood={mood} text={text2 ?? SAY.read} voice={[SAY.read]}>
       <View style={{ flex: many ? undefined : 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 18 * s }}>
         <PopIn style={{ backgroundColor: C.milk, borderRadius: 34 * s, paddingVertical: 20 * s, paddingHorizontal: 20 * s, maxWidth: w }}>
           <Text accessibilityLabel={`Надпись ${text}`} style={{ fontFamily: F.bold, fontSize: size, lineHeight: size * 1.28, color: C.ink, textAlign: 'center' }}>

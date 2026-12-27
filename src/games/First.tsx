@@ -8,6 +8,8 @@ import { Frame, useLesson, type StepProps } from '../ui/Frame';
 import { Press } from '../ui/Press';
 import { Hand } from '../ui/Hand';
 import { useScale } from '../ui/scale';
+import { SAY } from '../voice/phrases';
+import { say } from '../voice/say';
 
 /** С какой буквы начинается слово? */
 export function First({ char, word, options, onDone }: StepProps & { char: string; word: PictureName; options: string[] }) {
@@ -17,6 +19,7 @@ export function First({ char, word, options, onDone }: StepProps & { char: strin
   const [wrong, setWrong] = useState<string[]>([]);
   const [done, setDone] = useState(false);
   const [mood, setMood] = useState<Mood>('happy');
+  const [text, setText] = useState<string | null>(null);
   const busy = useRef(false);
 
   const answer = (c: string) => {
@@ -25,19 +28,23 @@ export function First({ char, word, options, onDone }: StepProps & { char: strin
       sfx('nope');
       setMood('think');
       setWrong([...wrong, c]);
+      setText(`${SAY.itIs(c)}. ${SAY.listen}`);
+      say([SAY.itIs(c), SAY.listen, word], { after: 250 });
       return;
     }
     busy.current = true;
     setDone(true);
+    setText(null);
     setMood('joy');
     buzz('success');
     sfx('good');
+    say([SAY.built(char), word], { after: 450 });
     later(() => onDone(wrong.length), 2300);
   };
 
   const size = options.length > 3 ? 80 * s : 98 * s;
   return (
-    <Frame sky={C.sun} ground={C.leaf} mood={mood} text="С какой буквы начинается слово?">
+    <Frame sky={C.sun} ground={C.leaf} mood={mood} text={text ?? SAY.first} voice={[SAY.firstOf(word)]}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 * s }}>
         <PopIn>
           <View accessibilityLabel={word} style={{ width: 230 * s, height: 230 * s, borderRadius: 115 * s, backgroundColor: C.milk, alignItems: 'center', justifyContent: 'center' }}>
@@ -48,7 +55,7 @@ export function First({ char, word, options, onDone }: StepProps & { char: strin
           {done ? (
             <PopIn><Text style={{ fontFamily: F.bold, fontSize: 44 * s, lineHeight: 54 * s, color: C.ink }}><Text style={{ color: C.tomatoDeep }}>{char}</Text>{word.toUpperCase().slice(1)}</Text></PopIn>
           ) : (
-            // Слово без первой буквы: голоса нет, поэтому показываем, что именно нарисовано
+            // Слово без первой буквы: показываем, что именно нарисовано
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 * s }}>
               <View style={{ width: 46 * s, height: 50 * s, borderRadius: 14 * s, borderWidth: 4, borderStyle: 'dashed', borderColor: C.tomatoDeep }} />
               <Text style={{ fontFamily: F.bold, fontSize: 44 * s, lineHeight: 54 * s, color: C.ink }}>{word.toUpperCase().slice(1)}</Text>

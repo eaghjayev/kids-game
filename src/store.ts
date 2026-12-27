@@ -13,6 +13,10 @@ export type State = {
   /** Подсолнухи за свободные игры */
   flowers: number;
   sound: boolean;
+  /** Говорит ли ёжик */
+  talk: boolean;
+  /** День, когда показывали задание для дома, и само задание */
+  home: { day: string; text: string };
   /** До скольки считаем в свободных играх */
   max: 5 | 10;
   /** Сколько раз пройден каждый урок тропинки (до 3) */
@@ -37,8 +41,8 @@ export type State = {
 };
 
 const KEY = 'azbuka-na-gryadke/v1';
-const EMPTY = { planted: [], flowers: 0, levels: {}, startUnit: 0, suns: 0, days: [], today: { day: '', lessons: 0 }, strength: {}, gifts: [], wear: {}, taught: {}, tally: {}, shaky: [] };
-const INITIAL: State = { ...EMPTY, sound: true, max: 5, goal: 2 };
+const EMPTY = { planted: [], flowers: 0, levels: {}, startUnit: 0, suns: 0, days: [], today: { day: '', lessons: 0 }, strength: {}, gifts: [], wear: {}, taught: {}, tally: {}, shaky: [], home: { day: '', text: '' } };
+const INITIAL: State = { ...EMPTY, sound: true, talk: true, max: 5, goal: 2 };
 
 let state = INITIAL;
 const listeners = new Set<() => void>();
