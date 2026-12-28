@@ -20,6 +20,7 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 - Новое слово: картинка в `src/art/pictures.ts` и деление на слоги в `src/data/words.ts`.
 - За ошибки не наказываем: нет проигрыша, таймеров и отнятых очков.
 - После правки штрихов букв запускай `npm run check:glyphs`.
+- База — в `supabase/`, правила описаны в `supabase/README.md`. Применённые миграции не правь, добавляй новую; после любой правки запускай `npm run check:db`. Имён и прозвищ детей на сервере быть не должно.
 
 ## Expo Services
 

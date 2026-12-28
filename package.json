@@ -23,6 +23,7 @@
     "react-native-web": "~0.21.4"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/react": "~19.3.0",
     "typescript": "~6.0.3"
   },
@@ -35,7 +36,8 @@
     "check:lessons": "node --experimental-strip-types scripts/check-lessons.ts",
     "voice:list": "node --experimental-strip-types --no-warnings scripts/voice-list.ts",
     "check:voice": "node --experimental-strip-types --no-warnings scripts/check-voice.ts",
-    "check:glyphs": "node --experimental-strip-types scripts/check-glyphs.ts"
+    "check:glyphs": "node --experimental-strip-types scripts/check-glyphs.ts",
+    "check:db": "node --experimental-strip-types --no-warnings scripts/check-db.ts"
   },
   "private": true
 }

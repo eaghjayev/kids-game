@@ -5,5 +5,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["node_modules", "scripts/check-voice.ts"]
+  "exclude": ["node_modules", "scripts/check-voice.ts", "scripts/check-db.ts"]
 }
